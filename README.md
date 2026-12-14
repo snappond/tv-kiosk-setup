@@ -18,7 +18,7 @@ sudo ./setup.sh \
   --yes
 ```
 
-`local`では [GHCR上のtv-carousel-launcher v0.0.2イメージ](https://github.com/snappond/tv-carousel-launcher/pkgs/container/tv-carousel-launcher) をpullし、同梱のCompose設定で起動して `/healthz` の応答を確認します。ランチャーのソース取得やホスト上でのビルドは不要です。
+`local`では [GHCR上のtv-carousel-launcher v0.0.3イメージ](https://github.com/snappond/tv-carousel-launcher/pkgs/container/tv-carousel-launcher) をpullし、同梱のCompose設定で起動して `/healthz` の応答を確認します。ランチャーのソース取得やホスト上でのビルドは不要です。
 別バージョンを使う場合は`--launcher-image ghcr.io/snappond/tv-carousel-launcher:<tag>`で指定できます。
 
 別ホストへ接続する例:

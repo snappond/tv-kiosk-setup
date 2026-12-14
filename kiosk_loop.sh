@@ -25,6 +25,7 @@ while true; do
   google-chrome-stable \
     --start-fullscreen \
     --disable-session-crashed-bubble \
+    --disable-background-mode \
     --password-store=basic \
     --user-data-dir="$CHROME_USER_DATA_DIR" \
     "$LAUNCHER_URL" &
