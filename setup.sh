@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.10"
+SETUP_RELEASE_TAG="v0.0.11"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -60,6 +60,7 @@ setup_print() {
     setup.extract_failed) printf 'Could not extract setup files to %s / セットアップファイルを展開できません: %s\n' "$1" "$1" ;;
     setup.bootstrap_rerun) printf 'Rerunning setup from %s / 取得したセットアップ一式から再実行します: %s\n' "$1" "$1" ;;
     setup.target_user_missing) printf '%s\n' "Could not determine target user / 対象ユーザーを特定できません" ;;
+    setup.static_ip_failed) printf '%s\n' "Static IP setup failed / 固定IPの設定に失敗しました" ;;
     *) printf 'Unknown message key: %s\n' "$key" ;;
   esac
 }
@@ -348,6 +349,10 @@ NETWORK_CONNECTION=${ARG_NETWORK_CONNECTION:-${NETWORK_CONNECTION:-}}
 NETWORK_ADDRESS_CIDR=${ARG_NETWORK_ADDRESS_CIDR:-${NETWORK_ADDRESS_CIDR:-}}
 NETWORK_GATEWAY=${ARG_NETWORK_GATEWAY:-${NETWORK_GATEWAY:-}}
 NETWORK_DNS=${ARG_NETWORK_DNS:-${NETWORK_DNS:-}}
+NETWORK_STATIC_ENABLED=false
+if [[ "$LAUNCHER_MODE" == "local" && "$NO_STATIC_IP" == false ]]; then
+  NETWORK_STATIC_ENABLED=true
+fi
 export UI_LANGUAGE
 
 if [[ "$YES" != true && -t 0 ]]; then
@@ -356,7 +361,7 @@ fi
 
 apt-get update
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg openssh-server
+apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg openssh-server python3 iputils-arping
 systemctl enable --now ssh
 if ! command -v google-chrome-stable >/dev/null 2>&1; then
   install -m 0755 -d /etc/apt/keyrings
@@ -405,7 +410,7 @@ INHIBIT_LID_SUSPEND=${INHIBIT_LID_SUSPEND}
 REMOTE_PROFILE=${REMOTE_PROFILE}
 UI_LANGUAGE=${UI_LANGUAGE}
 CHROME_USER_DATA_DIR=\$HOME/.config/google-chrome-tv
-NETWORK_STATIC_ENABLED=$([[ "$NO_STATIC_IP" == true ]] && echo false || echo ${NETWORK_STATIC_ENABLED:-false})
+NETWORK_STATIC_ENABLED=${NETWORK_STATIC_ENABLED}
 NETWORK_TYPE=${NETWORK_TYPE:-auto}
 NETWORK_INTERFACE=${NETWORK_INTERFACE:-}
 NETWORK_CONNECTION=${NETWORK_CONNECTION:-}
@@ -466,15 +471,21 @@ EOF
   systemctl restart systemd-logind
 fi
 
-if [[ "$LAUNCHER_MODE" == "local" && "$NO_STATIC_IP" == false && -n "$NETWORK_ADDRESS_CIDR" ]]; then
-  network_args=(--address "$NETWORK_ADDRESS_CIDR")
+if [[ "$LAUNCHER_MODE" == "local" ]]; then
+  network_args=()
   [[ -n "$NETWORK_TYPE" ]] && network_args+=(--network-type "$NETWORK_TYPE")
   [[ -n "$NETWORK_INTERFACE" ]] && network_args+=(--interface "$NETWORK_INTERFACE")
   [[ -n "$NETWORK_CONNECTION" ]] && network_args+=(--connection "$NETWORK_CONNECTION")
+  [[ -n "$NETWORK_ADDRESS_CIDR" ]] && network_args+=(--address "$NETWORK_ADDRESS_CIDR")
   [[ -n "$NETWORK_GATEWAY" ]] && network_args+=(--gateway "$NETWORK_GATEWAY")
   [[ -n "$NETWORK_DNS" ]] && network_args+=(--dns "$NETWORK_DNS")
-  [[ "$YES" == true ]] && network_args+=(--yes)
-  bash "${SCRIPT_DIR}/scripts/network_static.sh" "${network_args[@]}"
+  [[ "$NO_STATIC_IP" == true ]] && network_args+=(--no-static-ip)
+  [[ "$YES" == true || ! -t 0 ]] && network_args+=(--yes)
+  if ! bash "${SCRIPT_DIR}/scripts/network_static.sh" "${network_args[@]}"; then
+    NETWORK_STATIC_ENABLED=false
+    sed -i 's/^NETWORK_STATIC_ENABLED=.*/NETWORK_STATIC_ENABLED=false/' "$CONFIG_FILE"
+    setup_print setup.static_ip_failed >&2
+  fi
 fi
 
 if [[ "$LAUNCHER_MODE" == "local" ]]; then

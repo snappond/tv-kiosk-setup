@@ -5,13 +5,13 @@ Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです
 ## setup.shだけをダウンロードして実行
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.10/setup.sh -o setup.sh
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.11/setup.sh -o setup.sh
 sudo bash setup.sh
 ```
 
-実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.10` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.11` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
 
-端末から実行すると、ウィザードの冒頭で表示言語を選べます。初期値はOSのロケールに従います。選択した言語は保存され、セットアップのエラー・ネットワーク設定・キオスクログ・リモコン用スクリプトにも反映されます。起動方式・接続URL・ローカル起動時のDockerイメージ・リモコンプロファイルを対話式で設定でき、表示、音声、ネットワークなどのその他の設定は保存済みの値または既定値を維持します。Enterで表示された既定値を採用できます。
+端末から実行すると、ウィザードの冒頭で表示言語を選べます。初期値はOSのロケールに従います。選択した言語は保存され、セットアップのエラー・ネットワーク設定・キオスクログ・リモコン用スクリプトにも反映されます。起動方式・接続URL・ローカル起動時のDockerイメージ・リモコンプロファイルを対話式で設定でき、表示、音声などのその他の設定は保存済みの値または既定値を維持します。Enterで表示された既定値を採用できます。
 
 ```bash
 sudo bash setup.sh
@@ -31,6 +31,7 @@ sudo ./setup.sh \
 
 `local`では [GHCR上のtv-carousel-launcher v0.0.5イメージ](https://github.com/snappond/tv-carousel-launcher/pkgs/container/tv-carousel-launcher) をpullし、同梱のCompose設定で起動して `/healthz` の応答を確認します。ランチャーのソース取得やホスト上でのビルドは不要です。
 別バージョンを使う場合は`--launcher-image ghcr.io/snappond/tv-carousel-launcher:<tag>`で指定できます。
+ローカル運用では、他のテレビ端末やスマートフォンから安定して接続できるよう、セットアップ時に現在のネットワーク設定を引き継いでホストを固定IP化します。ルーターのDHCPプールと競合しないアドレスを使い、可能であればルーター側にもDHCP予約を設定してください。固定IPを適用できなかった場合は警告を表示してセットアップを続けます。`--no-static-ip`は固定IPを解除してDHCPへ戻す場合に使用します。
 
 UFWが有効な環境では、SSH接続に `sudo ufw allow 22/tcp` が必要です。セットアップはファイアウォールを自動変更しません。
 

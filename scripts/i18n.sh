@@ -105,6 +105,8 @@ tv_kiosk_message() {
     ja:setup.ufw_ssh) printf '%s' "ufwが有効です。SSH接続には必要に応じて sudo ufw allow 22/tcp を実行してください。" ;;
     en:setup.ufw_launcher) printf '%s' "To manage the launcher from other devices, allow port 8080 if needed: sudo ufw allow 8080/tcp" ;;
     ja:setup.ufw_launcher) printf '%s' "他端末からランチャーを管理する場合は、必要に応じて sudo ufw allow 8080/tcp も実行してください。" ;;
+    en:setup.static_ip_failed) printf '%s' "WARNING: Static IP setup did not complete. Setup will continue, but other devices may not reliably reach this host. Configure a DHCP reservation or retry the network setup." ;;
+    ja:setup.static_ip_failed) printf '%s' "警告: 固定IPを設定できませんでした。セットアップは続行しますが、他端末から安定して接続できない可能性があります。ルーターでDHCP予約を設定するか、ネットワーク設定を再実行してください。" ;;
     en:setup.complete) printf '%s' "Setup is complete. The kiosk will start after you log in again." ;;
     ja:setup.complete) printf '%s' "セットアップが完了しました。再ログインするとキオスクが起動します。" ;;
 
@@ -200,6 +202,14 @@ tv_kiosk_message() {
     ja:network.address_check_failed) printf '%s' "アドレスの適用を確認できません" ;;
     en:network.gateway_unreachable) printf '%s' "Warning: The gateway is unreachable." ;;
     ja:network.gateway_unreachable) printf '%s' "警告: ゲートウェイへ到達できません" ;;
+    en:network.invalid_static_settings) printf '%s' "The static IPv4 address, gateway, or DNS settings are invalid." ;;
+    ja:network.invalid_static_settings) printf '%s' "固定IPv4アドレス、ゲートウェイ、またはDNS設定が不正です" ;;
+    en:network.address_conflict) printf 'The static IP address may already be in use: %s' "$1" ;;
+    ja:network.address_conflict) printf '固定IPが既に使用されている可能性があります: %s' "$1" ;;
+    en:network.rollback_failed) printf '%s' "Could not restore the previous network profile; manual network recovery may be required." ;;
+    ja:network.rollback_failed) printf '%s' "以前のネットワーク設定を復元できませんでした。手動での復旧が必要な場合があります" ;;
+    en:network.static_reservation_recommended) printf '%s' "Reserve this address for the host in your router to prevent DHCP conflicts and keep it stable." ;;
+    ja:network.static_reservation_recommended) printf '%s' "DHCPとの競合を避けてアドレスを維持するため、ルーターでこのホストのDHCP予約を設定してください。" ;;
 
     en:remote.display_missing) printf '%s' "No X11 DISPLAY is available. Run this from the kiosk X11 session." ;;
     ja:remote.display_missing) printf '%s' "X11のDISPLAYがありません。キオスクのX11セッションから実行してください" ;;
