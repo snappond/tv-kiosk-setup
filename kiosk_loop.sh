@@ -19,6 +19,8 @@ fi
 source "$CONFIG_FILE"
 tv_kiosk_load_language "$CONFIG_FILE"
 export CHROME_USER_DATA_DIR="${CHROME_USER_DATA_DIR:-$HOME/.config/google-chrome-tv}"
+export XCURSOR_THEME=DMZ-White
+export XCURSOR_SIZE=48
 
 mkdir -p "$CHROME_USER_DATA_DIR/Default"
 sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/g' "$CHROME_USER_DATA_DIR/Default/Preferences" 2>/dev/null || true

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SETUP_RELEASE_TAG="v0.0.18"
+SETUP_RELEASE_TAG="v0.0.19"
 PROJECT_NAME="tv-carousel-launcher"
 YES=false
 CLEANUP_OLD_VERSIONS=false

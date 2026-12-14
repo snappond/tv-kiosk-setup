@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.18"
+SETUP_RELEASE_TAG="v0.0.19"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -412,7 +412,7 @@ fi
 
 apt-get update
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg openssh-server python3 iputils-arping
+apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils dmz-cursor-theme xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg openssh-server python3 iputils-arping
 systemctl enable --now ssh
 if ! command -v google-chrome-stable >/dev/null 2>&1; then
   install -m 0755 -d /etc/apt/keyrings
