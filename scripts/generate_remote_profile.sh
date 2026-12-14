@@ -16,69 +16,14 @@ ACTIONS=(
   "ACTION_VOLUME_DOWN:remote.action.volume_down"
   "ACTION_VOLUME_MUTE:remote.action.mute"
 )
-XEV_PID=""
-CAPTURE_DIR=""
-CAPTURE_FIFO=""
 TMP_FILE=""
-CAPTURED_KEYSYM=""
 
 cleanup() {
-  if [[ -n "$XEV_PID" ]]; then
-    kill "$XEV_PID" 2>/dev/null || true
-    wait "$XEV_PID" 2>/dev/null || true
-  fi
-  if [[ -n "$CAPTURE_DIR" ]]; then
-    exec 3<&- || true
-    rm -f -- "$CAPTURE_FIFO"
-    rmdir "$CAPTURE_DIR" 2>/dev/null || true
-  fi
   if [[ -n "$TMP_FILE" ]]; then
     rm -f -- "$TMP_FILE"
   fi
 }
 trap cleanup EXIT
-
-start_capture() {
-  if [[ -z "${DISPLAY:-}" ]]; then
-    tv_kiosk_print remote.display_missing >&2
-    return 1
-  fi
-  if ! command -v xev >/dev/null 2>&1 || ! command -v stdbuf >/dev/null 2>&1; then
-    tv_kiosk_print remote.dependencies_missing >&2
-    return 1
-  fi
-
-  CAPTURE_DIR=$(mktemp -d)
-  CAPTURE_FIFO="${CAPTURE_DIR}/xev-output"
-  mkfifo "$CAPTURE_FIFO"
-  stdbuf -oL xev -name "Remote profile key capture" -event keyboard >"$CAPTURE_FIFO" &
-  XEV_PID=$!
-  exec 3<"$CAPTURE_FIFO"
-}
-
-capture_next_keysym() {
-  local line
-  local in_keypress=false
-
-  while IFS= read -r line <&3; do
-    if [[ "$line" == *"KeyPress event"* ]]; then
-      in_keypress=true
-      continue
-    fi
-    if [[ "$in_keypress" == true ]]; then
-      if [[ "$line" =~ keysym[[:space:]]+0x[[:xdigit:]]+,[[:space:]]*([^,\)]*) ]]; then
-        CAPTURED_KEYSYM=${BASH_REMATCH[1]}
-        return 0
-      fi
-      if [[ "$line" == *" event"* ]]; then
-        in_keypress=false
-      fi
-    fi
-  done
-
-  tv_kiosk_print remote.xev_exited >&2
-  return 1
-}
 
 if [[ ! -d "$PROFILE_DIR" ]]; then
   tv_kiosk_print remote.directory_missing "$PROFILE_DIR" >&2
@@ -111,9 +56,7 @@ if [[ -e "$profile_file" ]]; then
   fi
 fi
 
-tv_kiosk_print remote.instructions
-tv_kiosk_print remote.focus_instructions
-
+tv_kiosk_print remote.key_inspection
 mappings=()
 finished=false
 for item in "${ACTIONS[@]}"; do
@@ -121,38 +64,24 @@ for item in "${ACTIONS[@]}"; do
   description_key="${item#*:}"
   while true; do
     description=$(tv_kiosk_message "$description_key")
-    if ! read -r -p "$(tv_kiosk_message remote.action_prompt "$action" "$description")" answer; then
+    if ! read -r -p "$(tv_kiosk_message remote.keysym_prompt "$action" "$description")" keysym; then
       tv_kiosk_print remote.action_read_error "$action" >&2
       exit 1
     fi
-    case "$answer" in
-      "")
-        if [[ -z "$XEV_PID" ]] && ! start_capture; then
-          exit 1
-        fi
-        tv_kiosk_print remote.window_instructions
-        if ! capture_next_keysym; then
-          exit 1
-        fi
-        if [[ "$CAPTURED_KEYSYM" == "NoSymbol" ]] || [[ ! "$CAPTURED_KEYSYM" =~ ^[[:alnum:]_+-]+$ ]]; then
-          tv_kiosk_print remote.invalid_keysym "$CAPTURED_KEYSYM" >&2
-          continue
-        fi
-        mappings+=("${action}=${CAPTURED_KEYSYM}")
-        tv_kiosk_print remote.captured "$CAPTURED_KEYSYM"
-        break
-        ;;
-      s|S)
-        break
-        ;;
-      q|Q)
+    case "$keysym" in
+      :q|:Q)
         finished=true
         break
         ;;
-      *)
-        tv_kiosk_print remote.input_invalid >&2
-        ;;
+      "") break ;;
     esac
+
+    if [[ "$keysym" == "NoSymbol" || ! "$keysym" =~ ^[[:alnum:]_+-]+$ ]]; then
+      tv_kiosk_print remote.keysym_invalid "$keysym" >&2
+      continue
+    fi
+    mappings+=("${action}=${keysym}")
+    break
   done
   [[ "$finished" == true ]] && break
 done
