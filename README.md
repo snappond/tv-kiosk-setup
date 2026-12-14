@@ -5,17 +5,19 @@ Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです
 ## setup.shだけをダウンロードして実行
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.7/setup.sh -o setup.sh
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.8/setup.sh -o setup.sh
 sudo bash setup.sh
 ```
 
-実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.7` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.8` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
 
-既定値で実行（設定入力のプロンプトは表示しません）:
+端末から実行すると、起動方式・接続URL・ローカル起動時のDockerイメージ・リモコンプロファイルを対話式で設定できます。表示、音声、ネットワークなどのその他の設定は、保存済みの値または既定値を維持します。Enterで表示された既定値を採用できます。
 
 ```bash
-sudo bash ./setup.sh
+sudo bash setup.sh
 ```
+
+無人実行または従来どおり既定値で進める場合は `--yes` を指定します。コマンドライン引数で設定した値は対話式の初期値になります。
 
 ローカルランチャーを起動する例:
 

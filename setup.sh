@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.7"
+SETUP_RELEASE_TAG="v0.0.8"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -91,6 +91,116 @@ load_existing() {
   source "$CONFIG_FILE"
 }
 
+ask_value() {
+  local label=$1
+  local default=$2
+  local value
+  if ! read -r -p "${label} [${default}]: " value; then
+    echo "入力を読み取れません: $label" >&2
+    return 1
+  fi
+  REPLY=${value:-$default}
+}
+
+configure_interactively() {
+  local configured_mode=$LAUNCHER_MODE
+  local url_default
+  local image_default
+  local profile_file
+  local profile_name
+  local profile_valid
+  local confirm
+  local available_profiles=()
+
+  echo "キオスクの設定を入力してください。表示・音声・ネットワーク等は現在の設定を維持します。"
+
+  while true; do
+    ask_value "起動方式 (local/remote)" "$LAUNCHER_MODE" || return 1
+    case "$REPLY" in
+      local|remote) LAUNCHER_MODE=$REPLY; break ;;
+      *) echo "local または remote を入力してください" >&2 ;;
+    esac
+  done
+
+  if [[ "$LAUNCHER_MODE" != "$configured_mode" && -z "$ARG_LAUNCHER_URL" ]]; then
+    LAUNCHER_URL=""
+  fi
+  url_default=$LAUNCHER_URL
+  if [[ -z "$url_default" ]]; then
+    if [[ "$LAUNCHER_MODE" == "local" ]]; then
+      url_default="http://localhost:8080"
+    else
+      url_default="http://${NETWORK_CONNECTION:-launcher}:8080"
+    fi
+  fi
+  while true; do
+    ask_value "ランチャーの接続URL" "$url_default" || return 1
+    if [[ "$REPLY" =~ ^https?://[^[:space:]]+$ ]]; then
+      LAUNCHER_URL=$REPLY
+      break
+    fi
+    echo "http:// または https:// から始まるURLを入力してください" >&2
+  done
+
+  if [[ "$LAUNCHER_MODE" == "local" ]]; then
+    image_default=$LAUNCHER_IMAGE
+    while true; do
+      ask_value "ランチャーのDockerイメージ" "$image_default" || return 1
+      if [[ -n "$REPLY" && ! "$REPLY" =~ [[:space:]] ]]; then
+        LAUNCHER_IMAGE=$REPLY
+        break
+      fi
+      echo "空白を含まないDockerイメージ名を入力してください" >&2
+    done
+  fi
+
+  for profile_file in "${SCRIPT_DIR}"/remotes/*.conf; do
+    [[ -f "$profile_file" ]] || continue
+    profile_name=${profile_file##*/}
+    available_profiles+=("${profile_name%.conf}")
+  done
+  if [[ ${#available_profiles[@]} -eq 0 ]]; then
+    echo "利用可能なリモコンプロファイルがありません" >&2
+    return 1
+  fi
+  printf '利用可能なリモコンプロファイル: %s\n' "${available_profiles[*]}"
+  while true; do
+    ask_value "リモコンプロファイル" "$REMOTE_PROFILE" || return 1
+    profile_valid=false
+    for profile_name in "${available_profiles[@]}"; do
+      if [[ "$REPLY" == "$profile_name" ]]; then
+        profile_valid=true
+        break
+      fi
+    done
+    if [[ "$profile_valid" == true ]]; then
+      REMOTE_PROFILE=$REPLY
+      break
+    fi
+    echo "一覧にあるプロファイル名を入力してください" >&2
+  done
+
+  echo
+  echo "設定内容:"
+  echo "  起動方式: $LAUNCHER_MODE"
+  echo "  接続URL: $LAUNCHER_URL"
+  if [[ "$LAUNCHER_MODE" == "local" ]]; then
+    echo "  Dockerイメージ: $LAUNCHER_IMAGE"
+  fi
+  echo "  リモコンプロファイル: $REMOTE_PROFILE"
+  while true; do
+    if ! read -r -p "この設定でセットアップを続行しますか? [Y/n]: " confirm; then
+      echo "確認入力を読み取れません" >&2
+      return 1
+    fi
+    case "$confirm" in
+      ""|y|Y) break ;;
+      n|N) echo "セットアップをキャンセルしました"; exit 0 ;;
+      *) echo "y または n を入力してください" >&2 ;;
+    esac
+  done
+}
+
 if [[ "$(uname -m)" != "x86_64" ]]; then echo "このセットアップはx86_64専用です" >&2; exit 1; fi
 if [[ ! -r /etc/os-release ]]; then echo "OS情報を読み込めません" >&2; exit 1; fi
 source /etc/os-release
@@ -172,8 +282,12 @@ ARG_NETWORK_ADDRESS_CIDR="$NETWORK_ADDRESS_CIDR"
 ARG_NETWORK_GATEWAY="$NETWORK_GATEWAY"
 ARG_NETWORK_DNS="$NETWORK_DNS"
 load_existing
+SAVED_LAUNCHER_MODE=${LAUNCHER_MODE:-local}
 LAUNCHER_MODE=${ARG_LAUNCHER_MODE:-${LAUNCHER_MODE:-local}}
 LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
+if [[ -n "$ARG_LAUNCHER_MODE" && "$ARG_LAUNCHER_MODE" != "$SAVED_LAUNCHER_MODE" && -z "$ARG_LAUNCHER_URL" ]]; then
+  LAUNCHER_URL=""
+fi
 LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.5}}
 PRIMARY_OUTPUT=${ARG_PRIMARY_OUTPUT:-${PRIMARY_OUTPUT:-}}
 DISABLE_INTERNAL_DISPLAY=${ARG_DISABLE_INTERNAL_DISPLAY:-${DISABLE_INTERNAL_DISPLAY:-false}}
@@ -187,6 +301,10 @@ NETWORK_CONNECTION=${ARG_NETWORK_CONNECTION:-${NETWORK_CONNECTION:-}}
 NETWORK_ADDRESS_CIDR=${ARG_NETWORK_ADDRESS_CIDR:-${NETWORK_ADDRESS_CIDR:-}}
 NETWORK_GATEWAY=${ARG_NETWORK_GATEWAY:-${NETWORK_GATEWAY:-}}
 NETWORK_DNS=${ARG_NETWORK_DNS:-${NETWORK_DNS:-}}
+
+if [[ "$YES" != true && -t 0 ]]; then
+  configure_interactively || exit 1
+fi
 
 apt-get update
 export DEBIAN_FRONTEND=noninteractive
