@@ -2,6 +2,15 @@
 
 Ubuntu Server 24.04 LTS x86_64向けのキオスクセットアップです。
 
+## setup.shだけをダウンロードして実行
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.1/setup.sh -o setup.sh
+sudo bash setup.sh
+```
+
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.1` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+
 対話実行:
 
 ```bash

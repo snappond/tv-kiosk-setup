@@ -2,6 +2,16 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ORIGINAL_ARGS=("$@")
+SETUP_RELEASE_TAG="v0.0.1"
+REQUIRED_SETUP_FILES=(
+  "compose.yml"
+  "kiosk_loop.sh"
+  "toggle_osk.sh"
+  "scripts/network_static.sh"
+  "scripts/remote_actions.sh"
+  "remotes/default.conf"
+)
 LAUNCHER_MODE=""
 LAUNCHER_URL=""
 LAUNCHER_IMAGE=""
@@ -43,6 +53,14 @@ Usage: sudo ./setup.sh [options]
 EOF
 }
 
+setup_files_present() {
+  local root=$1
+  local file
+  for file in "${REQUIRED_SETUP_FILES[@]}"; do
+    [[ -f "${root}/${file}" ]] || return 1
+  done
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --launcher-mode) LAUNCHER_MODE=$2; shift 2 ;;
@@ -81,6 +99,51 @@ if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
 fi
 
 if [[ $EUID -ne 0 ]]; then echo "セットアップにはsudoで実行してください"; exit 1; fi
+
+if ! setup_files_present "$SCRIPT_DIR"; then
+  echo "セットアップに必要なファイルが見つからないため、GitHubから取得します。"
+  bootstrap_dir="/opt/tv-kiosk-setup/${SETUP_RELEASE_TAG}"
+  if ! setup_files_present "$bootstrap_dir"; then
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
+      echo "ダウンロードに必要なcurl、wget、またはpython3がありません" >&2
+      exit 1
+    fi
+    bootstrap_tmp=$(mktemp -d)
+    trap 'rm -rf -- "$bootstrap_tmp"' EXIT
+    archive="${bootstrap_tmp}/tv-kiosk-setup.tar.gz"
+    archive_url="https://github.com/snappond/tv-kiosk-setup/archive/refs/tags/${SETUP_RELEASE_TAG}.tar.gz"
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsSL --retry 3 "$archive_url" -o "$archive"
+    elif command -v wget >/dev/null 2>&1; then
+      wget -qO "$archive" "$archive_url"
+    else
+      python3 - "$archive_url" "$archive" <<'PY'
+import shutil
+import sys
+from urllib.request import urlopen
+
+with urlopen(sys.argv[1]) as response, open(sys.argv[2], "wb") as archive_file:
+    shutil.copyfileobj(response, archive_file)
+PY
+    fi
+    tar -xzf "$archive" -C "$bootstrap_tmp"
+    source_dir=$(find "$bootstrap_tmp" -mindepth 1 -maxdepth 1 -type d -print -quit || true)
+    if [[ -z "$source_dir" ]] || ! setup_files_present "$source_dir"; then
+      echo "ダウンロードしたセットアップファイルの構成が不正です" >&2
+      exit 1
+    fi
+    install -d -m 0755 "$bootstrap_dir"
+    cp -a "${source_dir}/." "${bootstrap_dir}/"
+  fi
+  if ! setup_files_present "$bootstrap_dir"; then
+    echo "セットアップファイルの展開に失敗しました: $bootstrap_dir" >&2
+    exit 1
+  fi
+  echo "取得したセットアップ一式から再実行します: $bootstrap_dir"
+  bash "${bootstrap_dir}/setup.sh" "${ORIGINAL_ARGS[@]}"
+  exit $?
+fi
+
 TARGET_USER="${SUDO_USER:-${USER:-}}"
 if [[ -z "$TARGET_USER" || "$TARGET_USER" == "root" ]]; then echo "対象ユーザーを特定できません"; exit 1; fi
 TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
