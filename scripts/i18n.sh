@@ -277,6 +277,10 @@ tv_kiosk_message() {
     ja:remote.action.tab_next) printf '%s' "次のタブへ移動" ;;
     en:remote.action.tab_close) printf '%s' "Close the current tab" ;;
     ja:remote.action.tab_close) printf '%s' "現在のタブを閉じる" ;;
+    en:remote.action.focus_previous) printf '%s' "Move focus to the previous item (Shift+Tab)" ;;
+    ja:remote.action.focus_previous) printf '%s' "前の項目へフォーカスを移動 (Shift+Tab)" ;;
+    en:remote.action.focus_next) printf '%s' "Move focus to the next item (Tab)" ;;
+    ja:remote.action.focus_next) printf '%s' "次の項目へフォーカスを移動 (Tab)" ;;
     en:remote.action.fullscreen) printf '%s' "Toggle fullscreen" ;;
     ja:remote.action.fullscreen) printf '%s' "全画面表示を切り替え" ;;
     en:remote.action.osk) printf '%s' "Toggle the on-screen keyboard" ;;

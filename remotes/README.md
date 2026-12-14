@@ -2,6 +2,8 @@
 
 `*.conf` は `ACTION=KEYSYM` 形式です。
 
+`ubuntutest.conf` は、Left/Rightをそのまま通し、Up/Downでフォーカス移動、Menuでランチャー先頭へ移動、BackSpaceでブラウザーを戻り、Alt_Lで現在のタブを閉じる設定です。
+
 リモコン追加の流れ:
 
 1. 対象のUbuntu環境でリモコンを接続する。
@@ -19,26 +21,28 @@ BOXPUT G10S Kingは、まず付属のUSB 2.4GHzレシーバーで接続する方
 sudo apt install -y x11-utils usbutils
 ```
 
-まずX11セッション上の端末で次を実行し、開いた小さなウィンドウをクリックしてからリモコンのボタンを押します。端末に表示される `keysym` の名前を控えてください（`keycode`や`0x...`の値ではありません）。必要なボタンを調べたら `Ctrl+C` で終了します。
+キオスクへSSH接続し、画面に自動ログインしているものと同じUbuntuユーザーで次を実行します。SSH端末から実行して構いません。`xev`の小さなウィンドウはキオスクの画面に開き、キー情報はSSH端末に表示されます。
 
 ```bash
-xev -event keyboard
+DISPLAY=:0 xev -event keyboard
 ```
+
+キオスク画面上の小さなウィンドウをエアマウスなどでクリックしてから、調べたいリモコンボタンを押します。SSH端末に出る `keysym` の名前を控えてください（`keycode`や`0x...`の値ではありません）。確認が終わったらSSH端末で `Ctrl+C` を押して終了します。
 
 次に、スクリプトで操作ごとにkeysymを入力します。空欄はスキップ、`:q`は残りの操作を終了します。生成先は `remotes/<profile>.conf` です。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.13
+cd /opt/tv-kiosk-setup/v0.0.14
 sudo bash scripts/generate_remote_profile.sh
 ```
 
 ## プロファイル適用
 
-プロファイル名（例: `g10s`）を指定してセットアップを再実行します。使用できる操作は `scripts/remote_actions.sh` を参照してください。
+プロファイル名 `ubuntutest` を指定してセットアップを再実行します。使用できる操作は `scripts/remote_actions.sh` を参照してください。
 
 ```bash
-sudo bash ./setup.sh --remote-profile g10s
+sudo bash ./setup.sh --remote-profile ubuntutest
 sudo systemctl restart lightdm
 ```
 
-リポジトリを別の場所に置いた場合は、そのルートディレクトリに移動してコマンドを実行してください。キーイベントが表示されない場合は、USBレシーバーがUbuntuに接続されていることと、`xev`のウィンドウをクリックしてフォーカスしていることを確認してください。
+リポジトリを別の場所に置いた場合は、そのルートディレクトリに移動してコマンドを実行してください。`Can't open display` と表示された場合は、キオスクの画面に自動ログインしているユーザーでSSH接続していることと、X11セッションが起動していることを確認してください。キーイベントが表示されない場合は、USBレシーバーがUbuntuに接続されていることと、`xev`のウィンドウをクリックしてフォーカスしていることを確認してください。

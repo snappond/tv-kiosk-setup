@@ -21,6 +21,8 @@ case "$action" in
   ACTION_LAUNCHER_HOME) run_remote_command xdotool key --clearmodifiers ctrl+1 ;;
   ACTION_TAB_NEXT) run_remote_command xdotool key --clearmodifiers ctrl+Tab ;;
   ACTION_TAB_CLOSE) run_remote_command xdotool key --clearmodifiers ctrl+w ;;
+  ACTION_FOCUS_PREVIOUS) run_remote_command xdotool key --clearmodifiers shift+Tab ;;
+  ACTION_FOCUS_NEXT) run_remote_command xdotool key --clearmodifiers Tab ;;
   ACTION_FULLSCREEN) run_remote_command xdotool key --clearmodifiers F11 ;;
   ACTION_TOGGLE_OSK) "$HOME/.local/bin/toggle_osk.sh" ;;
   ACTION_BROWSER_BACK) run_remote_command xdotool key --clearmodifiers alt+Left ;;
