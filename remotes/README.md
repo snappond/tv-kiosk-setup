@@ -21,7 +21,7 @@ sudo apt install -y x11-utils usbutils
 X11セッション上の端末から生成スクリプトを実行します。SSHから行う場合は、X11の `DISPLAY` と認証情報が利用できる必要があります。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.11
+cd /opt/tv-kiosk-setup/v0.0.12
 sudo bash scripts/generate_remote_profile.sh
 ```
 

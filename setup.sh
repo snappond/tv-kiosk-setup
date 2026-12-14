@@ -3,11 +3,12 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.11"
+SETUP_RELEASE_TAG="v0.0.12"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
   "toggle_osk.sh"
+  "scripts/apply_display_audio.sh"
   "scripts/i18n.sh"
   "scripts/network_static.sh"
   "scripts/remote_actions.sh"
@@ -147,6 +148,38 @@ ask_value() {
   REPLY=${value:-$default}
 }
 
+ask_choice() {
+  local prompt_key=$1
+  local default=$2
+  shift 2
+  local -a values=() labels=()
+  local item choice default_number=1 i
+
+  for item in "$@"; do
+    values+=("${item%%=*}")
+    labels+=("${item#*=}")
+  done
+  for i in "${!values[@]}"; do
+    printf '  %d) %s\n' "$((i + 1))" "${labels[i]}"
+    if [[ "${values[i]}" == "$default" ]]; then
+      default_number=$((i + 1))
+    fi
+  done
+
+  while true; do
+    if ! read -r -p "$(tv_kiosk_message wizard.choice_prompt "$default_number")" choice; then
+      tv_kiosk_print wizard.read_error "$(tv_kiosk_message "$prompt_key")" >&2
+      return 1
+    fi
+    choice=${choice:-$default_number}
+    if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#values[@]} )); then
+      REPLY=${values[choice-1]}
+      return 0
+    fi
+    tv_kiosk_print wizard.choice_invalid "${#values[@]}" >&2
+  done
+}
+
 configure_interactively() {
   local configured_mode=$LAUNCHER_MODE
   local url_default
@@ -156,18 +189,16 @@ configure_interactively() {
   local profile_valid
   local confirm
   local available_profiles=()
+  local profile_choices=()
 
   tv_kiosk_select_language || return 1
 
   tv_kiosk_print wizard.header
 
-  while true; do
-    ask_value "$(tv_kiosk_message wizard.mode_prompt)" "$LAUNCHER_MODE" || return 1
-    case "$REPLY" in
-      local|remote) LAUNCHER_MODE=$REPLY; break ;;
-      *) tv_kiosk_print wizard.mode_invalid >&2 ;;
-    esac
-  done
+  ask_choice wizard.mode_prompt "$LAUNCHER_MODE" \
+    "local=$(tv_kiosk_message wizard.mode_local)" \
+    "remote=$(tv_kiosk_message wizard.mode_remote)" || return 1
+  LAUNCHER_MODE=$REPLY
 
   if [[ "$LAUNCHER_MODE" != "$configured_mode" && -z "$ARG_LAUNCHER_URL" ]]; then
     LAUNCHER_URL=""
@@ -201,6 +232,28 @@ configure_interactively() {
     done
   fi
 
+  ask_value "$(tv_kiosk_message wizard.primary_output_prompt)" "${PRIMARY_OUTPUT:-auto}" || return 1
+  PRIMARY_OUTPUT=$REPLY
+  [[ "$PRIMARY_OUTPUT" == "auto" ]] && PRIMARY_OUTPUT=""
+
+  ask_choice wizard.internal_display_prompt "$DISABLE_INTERNAL_DISPLAY" \
+    "false=$(tv_kiosk_message wizard.no)" \
+    "true=$(tv_kiosk_message wizard.yes)" || return 1
+  DISABLE_INTERNAL_DISPLAY=$REPLY
+  if [[ "$DISABLE_INTERNAL_DISPLAY" == "true" ]]; then
+    ask_value "$(tv_kiosk_message wizard.internal_output_prompt)" "$INTERNAL_OUTPUT" || return 1
+    INTERNAL_OUTPUT=$REPLY
+  fi
+
+  ask_value "$(tv_kiosk_message wizard.audio_sink_prompt)" "${AUDIO_SINK:-auto}" || return 1
+  AUDIO_SINK=$REPLY
+  [[ "$AUDIO_SINK" == "auto" ]] && AUDIO_SINK=""
+
+  ask_choice wizard.lid_prompt "$INHIBIT_LID_SUSPEND" \
+    "true=$(tv_kiosk_message wizard.yes)" \
+    "false=$(tv_kiosk_message wizard.no)" || return 1
+  INHIBIT_LID_SUSPEND=$REPLY
+
   for profile_file in "${SCRIPT_DIR}"/remotes/*.conf; do
     [[ -f "$profile_file" ]] || continue
     profile_name=${profile_file##*/}
@@ -210,22 +263,14 @@ configure_interactively() {
     tv_kiosk_print wizard.no_profiles >&2
     return 1
   fi
-  tv_kiosk_print wizard.profile_list "${available_profiles[*]}"
-  while true; do
-    ask_value "$(tv_kiosk_message wizard.profile_prompt)" "$REMOTE_PROFILE" || return 1
-    profile_valid=false
-    for profile_name in "${available_profiles[@]}"; do
-      if [[ "$REPLY" == "$profile_name" ]]; then
-        profile_valid=true
-        break
-      fi
-    done
-    if [[ "$profile_valid" == true ]]; then
-      REMOTE_PROFILE=$REPLY
-      break
-    fi
-    tv_kiosk_print wizard.profile_invalid >&2
+  profile_valid=false
+  for profile_name in "${available_profiles[@]}"; do
+    [[ "$REMOTE_PROFILE" == "$profile_name" ]] && profile_valid=true
+    profile_choices+=("${profile_name}=${profile_name}")
   done
+  [[ "$profile_valid" == true ]] || REMOTE_PROFILE=${available_profiles[0]}
+  ask_choice wizard.profile_prompt "$REMOTE_PROFILE" "${profile_choices[@]}" || return 1
+  REMOTE_PROFILE=$REPLY
 
   echo
   tv_kiosk_print wizard.summary
@@ -234,6 +279,10 @@ configure_interactively() {
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
     tv_kiosk_print wizard.image_summary "$LAUNCHER_IMAGE"
   fi
+  tv_kiosk_print wizard.primary_output_summary "${PRIMARY_OUTPUT:-$(tv_kiosk_message wizard.auto)}"
+  tv_kiosk_print wizard.internal_display_summary "$DISABLE_INTERNAL_DISPLAY" "$INTERNAL_OUTPUT"
+  tv_kiosk_print wizard.audio_sink_summary "${AUDIO_SINK:-$(tv_kiosk_message wizard.system_default)}"
+  tv_kiosk_print wizard.lid_summary "$INHIBIT_LID_SUSPEND"
   tv_kiosk_print wizard.profile_summary "$REMOTE_PROFILE"
   while true; do
     if ! read -r -p "$(tv_kiosk_message wizard.confirm_prompt)" confirm; then
@@ -424,6 +473,7 @@ export LAUNCHER_IMAGE
 install -d -m 0755 "${TARGET_HOME}/.local/bin"
 install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
 install -m 0755 "${SCRIPT_DIR}/toggle_osk.sh" "${TARGET_HOME}/.local/bin/toggle_osk.sh"
+install -m 0755 "${SCRIPT_DIR}/scripts/apply_display_audio.sh" "${TARGET_HOME}/.local/bin/apply_display_audio.sh"
 install -m 0755 "${SCRIPT_DIR}/scripts/i18n.sh" "${TARGET_HOME}/.local/bin/i18n.sh"
 install -m 0755 "${SCRIPT_DIR}/scripts/remote_actions.sh" "${TARGET_HOME}/.local/bin/remote_actions.sh"
 chown "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.config" "${TARGET_HOME}/.local" "${TARGET_HOME}/.local/share"
@@ -455,6 +505,7 @@ EOF
 mkdir -p "${TARGET_HOME}/.config/openbox"
 cat >"${TARGET_HOME}/.config/openbox/autostart" <<EOF
 xset s off -dpms s noblank &
+"\$HOME/.local/bin/apply_display_audio.sh" &
 xbindkeys &
 \$HOME/.local/bin/kiosk_loop.sh &
 EOF
@@ -468,6 +519,9 @@ HandleLidSwitch=ignore
 HandleLidSwitchExternalPower=ignore
 HandleLidSwitchDocked=ignore
 EOF
+  systemctl restart systemd-logind
+elif [[ -f /etc/systemd/logind.conf.d/99-tv-kiosk.conf ]]; then
+  rm -f /etc/systemd/logind.conf.d/99-tv-kiosk.conf
   systemctl restart systemd-logind
 fi
 
