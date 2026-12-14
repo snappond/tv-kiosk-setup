@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.2"
+SETUP_RELEASE_TAG="v0.0.3"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -189,7 +189,8 @@ NETWORK_DNS=${ARG_NETWORK_DNS:-${NETWORK_DNS:-}}
 
 apt-get update
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg
+apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg openssh-server
+systemctl enable --now ssh
 if ! command -v google-chrome-stable >/dev/null 2>&1; then
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
@@ -322,8 +323,11 @@ if [[ "$LAUNCHER_MODE" == "local" ]]; then
     docker compose -f "${SCRIPT_DIR}/compose.yml" -p tv-carousel-launcher logs --tail=80 launcher >&2 || true
     exit 1
   fi
-  if ufw status 2>/dev/null | grep -q "Status: active"; then
-    echo "ufwが有効です。他端末から管理する場合は次のポート許可を確認してください: sudo ufw allow 8080/tcp"
+fi
+if ufw status 2>/dev/null | grep -q "Status: active"; then
+  echo "ufwが有効です。SSH接続には必要に応じて sudo ufw allow 22/tcp を実行してください。"
+  if [[ "$LAUNCHER_MODE" == "local" ]]; then
+    echo "他端末からランチャーを管理する場合は、必要に応じて sudo ufw allow 8080/tcp も実行してください。"
   fi
 fi
 

@@ -1,20 +1,20 @@
 # tv-kiosk-setup
 
-Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです。Ubuntu 24以降はOSバージョン警告を出さずに続行します。
+Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです。Ubuntu 24以降はOSバージョン警告を出さずに続行します。SSHサーバーもインストールし、起動時に自動起動するよう設定します。
 
 ## setup.shだけをダウンロードして実行
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.2/setup.sh -o setup.sh
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.3/setup.sh -o setup.sh
 sudo bash setup.sh
 ```
 
-実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.2` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.3` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
 
-対話実行:
+既定値で実行（設定入力のプロンプトは表示しません）:
 
 ```bash
-sudo ./setup.sh
+sudo bash ./setup.sh
 ```
 
 ローカルランチャーを起動する例:
@@ -29,6 +29,8 @@ sudo ./setup.sh \
 
 `local`では [GHCR上のtv-carousel-launcher v0.0.5イメージ](https://github.com/snappond/tv-carousel-launcher/pkgs/container/tv-carousel-launcher) をpullし、同梱のCompose設定で起動して `/healthz` の応答を確認します。ランチャーのソース取得やホスト上でのビルドは不要です。
 別バージョンを使う場合は`--launcher-image ghcr.io/snappond/tv-carousel-launcher:<tag>`で指定できます。
+
+UFWが有効な環境では、SSH接続に `sudo ufw allow 22/tcp` が必要です。セットアップはファイアウォールを自動変更しません。
 
 別ホストへ接続する例:
 
