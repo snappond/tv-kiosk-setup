@@ -4,6 +4,8 @@
 
 `ubuntutest.conf` は、Left/Rightをそのまま通し、Up/Downでフォーカス移動、Menuでランチャー先頭へ移動、BackSpaceでブラウザーを戻り、Alt_Lで現在のタブを閉じる設定です。
 
+真ん中ボタンなどで項目を開く場合は、リモコンプロファイルに `ACTION_SELECT=決定キーのkeysym` を追加し、セットアップを再適用してください。例: `ACTION_SELECT=KP_Enter` または `ACTION_SELECT=Return`。`ACTION_SELECT` はブラウザーへ `Enter` を送ります。
+
 リモコン追加の流れ:
 
 1. 対象のUbuntu環境でリモコンを接続する。
@@ -32,7 +34,7 @@ DISPLAY=:0 xev -event keyboard
 次に、スクリプトで操作ごとにkeysymを入力します。空欄はスキップ、`:q`は残りの操作を終了します。生成先は `remotes/<profile>.conf` です。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.14
+cd /opt/tv-kiosk-setup/v0.0.15
 sudo bash scripts/generate_remote_profile.sh
 ```
 

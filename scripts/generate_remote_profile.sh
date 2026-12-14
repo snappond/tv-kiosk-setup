@@ -9,6 +9,7 @@ ACTIONS=(
   "ACTION_LAUNCHER_HOME:remote.action.home"
   "ACTION_TAB_NEXT:remote.action.tab_next"
   "ACTION_TAB_CLOSE:remote.action.tab_close"
+  "ACTION_SELECT:remote.action.select"
   "ACTION_FOCUS_PREVIOUS:remote.action.focus_previous"
   "ACTION_FOCUS_NEXT:remote.action.focus_next"
   "ACTION_FULLSCREEN:remote.action.fullscreen"

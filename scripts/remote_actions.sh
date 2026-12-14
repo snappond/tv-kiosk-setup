@@ -21,6 +21,7 @@ case "$action" in
   ACTION_LAUNCHER_HOME) run_remote_command xdotool key --clearmodifiers ctrl+1 ;;
   ACTION_TAB_NEXT) run_remote_command xdotool key --clearmodifiers ctrl+Tab ;;
   ACTION_TAB_CLOSE) run_remote_command xdotool key --clearmodifiers ctrl+w ;;
+  ACTION_SELECT) run_remote_command xdotool key --clearmodifiers Return ;;
   ACTION_FOCUS_PREVIOUS) run_remote_command xdotool key --clearmodifiers shift+Tab ;;
   ACTION_FOCUS_NEXT) run_remote_command xdotool key --clearmodifiers Tab ;;
   ACTION_FULLSCREEN) run_remote_command xdotool key --clearmodifiers F11 ;;
