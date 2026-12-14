@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.16"
+SETUP_RELEASE_TAG="v0.0.17"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -12,6 +12,7 @@ REQUIRED_SETUP_FILES=(
   "scripts/i18n.sh"
   "scripts/network_static.sh"
   "scripts/remote_actions.sh"
+  "uninstall.sh"
   "remotes/default.conf"
 )
 LAUNCHER_MODE=""
@@ -347,6 +348,7 @@ PY
     setup_print setup.extract_failed "$bootstrap_dir" >&2
     exit 1
   fi
+  bash "${bootstrap_dir}/uninstall.sh" --cleanup-old-versions
   setup_print setup.bootstrap_rerun "$bootstrap_dir"
   bash "${bootstrap_dir}/setup.sh" "${ORIGINAL_ARGS[@]}"
   exit $?
@@ -385,7 +387,7 @@ LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
 if [[ -n "$ARG_LAUNCHER_MODE" && "$ARG_LAUNCHER_MODE" != "$SAVED_LAUNCHER_MODE" && -z "$ARG_LAUNCHER_URL" ]]; then
   LAUNCHER_URL=""
 fi
-LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.7}}
+LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.8}}
 PRIMARY_OUTPUT=${ARG_PRIMARY_OUTPUT:-${PRIMARY_OUTPUT:-}}
 DISABLE_INTERNAL_DISPLAY=${ARG_DISABLE_INTERNAL_DISPLAY:-${DISABLE_INTERNAL_DISPLAY:-false}}
 INTERNAL_OUTPUT=${ARG_INTERNAL_OUTPUT:-${INTERNAL_OUTPUT:-eDP-1}}
@@ -569,4 +571,5 @@ if ufw status 2>/dev/null | grep -q "Status: active"; then
   fi
 fi
 
+bash "${SCRIPT_DIR}/uninstall.sh" --cleanup-old-versions
 setup_print setup.complete

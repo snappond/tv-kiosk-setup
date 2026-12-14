@@ -1,6 +1,6 @@
 services:
   launcher:
-    image: ${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.7}
+    image: ${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.8}
     pull_policy: always
     ports:
       - "8080:8080"

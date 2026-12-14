@@ -42,7 +42,7 @@ DISPLAY=:0 xev -event mouse
 次に、スクリプトで操作ごとにkeysymを入力します。空欄はスキップ、`:q`は残りの操作を終了します。生成先は `remotes/<profile>.conf` です。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.16
+cd /opt/tv-kiosk-setup/v0.0.17
 sudo bash scripts/generate_remote_profile.sh
 ```
 
