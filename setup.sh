@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LAUNCHER_MODE=""
 LAUNCHER_URL=""
+LAUNCHER_IMAGE=""
 PRIMARY_OUTPUT=""
 DISABLE_INTERNAL_DISPLAY=""
 INTERNAL_OUTPUT=""
@@ -24,6 +25,7 @@ usage() {
 Usage: sudo ./setup.sh [options]
   --launcher-mode local|remote
   --launcher-url URL
+  --launcher-image IMAGE
   --primary-output OUTPUT
   --disable-internal-display true|false
   --internal-output OUTPUT
@@ -45,6 +47,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --launcher-mode) LAUNCHER_MODE=$2; shift 2 ;;
     --launcher-url) LAUNCHER_URL=$2; shift 2 ;;
+    --launcher-image) LAUNCHER_IMAGE=$2; shift 2 ;;
     --primary-output) PRIMARY_OUTPUT=$2; shift 2 ;;
     --disable-internal-display) DISABLE_INTERNAL_DISPLAY=$2; shift 2 ;;
     --internal-output) INTERNAL_OUTPUT=$2; shift 2 ;;
@@ -89,6 +92,7 @@ exec > >(tee -a "${LOG_DIR}/setup.log") 2>&1
 
 ARG_LAUNCHER_MODE="$LAUNCHER_MODE"
 ARG_LAUNCHER_URL="$LAUNCHER_URL"
+ARG_LAUNCHER_IMAGE="$LAUNCHER_IMAGE"
 ARG_PRIMARY_OUTPUT="$PRIMARY_OUTPUT"
 ARG_DISABLE_INTERNAL_DISPLAY="$DISABLE_INTERNAL_DISPLAY"
 ARG_INTERNAL_OUTPUT="$INTERNAL_OUTPUT"
@@ -104,6 +108,7 @@ ARG_NETWORK_DNS="$NETWORK_DNS"
 load_existing
 LAUNCHER_MODE=${ARG_LAUNCHER_MODE:-${LAUNCHER_MODE:-local}}
 LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
+LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.1}}
 PRIMARY_OUTPUT=${ARG_PRIMARY_OUTPUT:-${PRIMARY_OUTPUT:-}}
 DISABLE_INTERNAL_DISPLAY=${ARG_DISABLE_INTERNAL_DISPLAY:-${DISABLE_INTERNAL_DISPLAY:-false}}
 INTERNAL_OUTPUT=${ARG_INTERNAL_OUTPUT:-${INTERNAL_OUTPUT:-eDP-1}}
@@ -142,6 +147,9 @@ if [[ "$LAUNCHER_MODE" == "local" ]]; then
     apt-get update
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   fi
+  if ! docker compose version >/dev/null 2>&1; then
+    apt-get install -y docker-compose-plugin
+  fi
   systemctl enable --now docker
   usermod -aG docker "$TARGET_USER"
 fi
@@ -155,7 +163,7 @@ if [[ -z "$PRIMARY_OUTPUT" ]]; then PRIMARY_OUTPUT=$(xrandr --query 2>/dev/null 
 cat >"${CONFIG_FILE}" <<EOF
 LAUNCHER_MODE=$LAUNCHER_MODE
 LAUNCHER_URL=$LAUNCHER_URL
-LAUNCHER_REPO_DIR=${LAUNCHER_REPO_DIR:-/opt/tv-carousel-launcher}
+LAUNCHER_IMAGE=$LAUNCHER_IMAGE
 PRIMARY_OUTPUT=${PRIMARY_OUTPUT:-}
 DISABLE_INTERNAL_DISPLAY=${DISABLE_INTERNAL_DISPLAY}
 INTERNAL_OUTPUT=${INTERNAL_OUTPUT:-eDP-1}
@@ -172,6 +180,7 @@ NETWORK_GATEWAY=${NETWORK_GATEWAY:-}
 NETWORK_DNS=${NETWORK_DNS:-}
 EOF
 chmod 600 "${CONFIG_FILE}"
+export LAUNCHER_IMAGE
 
 install -d -m 0755 "${TARGET_HOME}/.local/bin"
 install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
@@ -222,7 +231,35 @@ EOF
 fi
 
 if [[ "$LAUNCHER_MODE" == "local" && "$NO_STATIC_IP" == false && -n "$NETWORK_ADDRESS_CIDR" ]]; then
-  bash "${SCRIPT_DIR}/scripts/network_static.sh" --address "$NETWORK_ADDRESS_CIDR" ${NETWORK_INTERFACE:+--interface "$NETWORK_INTERFACE"} ${NETWORK_CONNECTION:+--connection "$NETWORK_CONNECTION"} ${NETWORK_GATEWAY:+--gateway "$NETWORK_GATEWAY"} ${NETWORK_DNS:+--dns "$NETWORK_DNS"} ${YES:+--yes}
+  network_args=(--address "$NETWORK_ADDRESS_CIDR")
+  [[ -n "$NETWORK_TYPE" ]] && network_args+=(--network-type "$NETWORK_TYPE")
+  [[ -n "$NETWORK_INTERFACE" ]] && network_args+=(--interface "$NETWORK_INTERFACE")
+  [[ -n "$NETWORK_CONNECTION" ]] && network_args+=(--connection "$NETWORK_CONNECTION")
+  [[ -n "$NETWORK_GATEWAY" ]] && network_args+=(--gateway "$NETWORK_GATEWAY")
+  [[ -n "$NETWORK_DNS" ]] && network_args+=(--dns "$NETWORK_DNS")
+  [[ "$YES" == true ]] && network_args+=(--yes)
+  bash "${SCRIPT_DIR}/scripts/network_static.sh" "${network_args[@]}"
+fi
+
+if [[ "$LAUNCHER_MODE" == "local" ]]; then
+  docker compose -f "${SCRIPT_DIR}/compose.yml" -p tv-carousel-launcher pull
+  docker compose -f "${SCRIPT_DIR}/compose.yml" -p tv-carousel-launcher up -d
+  ready=false
+  for _ in {1..60}; do
+    if curl -fsS --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then
+      ready=true
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$ready" != true ]]; then
+    echo "ランチャーの起動確認に失敗しました。Composeログ:" >&2
+    docker compose -f "${SCRIPT_DIR}/compose.yml" -p tv-carousel-launcher logs --tail=80 launcher >&2 || true
+    exit 1
+  fi
+  if ufw status 2>/dev/null | grep -q "Status: active"; then
+    echo "ufwが有効です。他端末から管理する場合は次のポート許可を確認してください: sudo ufw allow 8080/tcp"
+  fi
 fi
 
 echo "セットアップが完了しました。再ログインするとキオスクが起動します。"
