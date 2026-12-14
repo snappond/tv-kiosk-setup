@@ -3,11 +3,12 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.9"
+SETUP_RELEASE_TAG="v0.0.10"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
   "toggle_osk.sh"
+  "scripts/i18n.sh"
   "scripts/network_static.sh"
   "scripts/remote_actions.sh"
   "remotes/default.conf"
@@ -30,9 +31,42 @@ NETWORK_DNS=""
 NO_STATIC_IP=false
 YES=false
 
+if [[ -r "${SCRIPT_DIR}/scripts/i18n.sh" ]]; then
+  # shellcheck disable=SC1091
+  source "${SCRIPT_DIR}/scripts/i18n.sh"
+  tv_kiosk_load_language
+fi
+
+setup_print() {
+  if declare -F tv_kiosk_print >/dev/null 2>&1; then
+    tv_kiosk_print "$@"
+    return
+  fi
+
+  local key=$1
+  shift
+  case "$key" in
+    setup.usage_heading) printf '%s\n' "Usage / 使い方: sudo ./setup.sh [options / オプション]" ;;
+    setup.usage_interactive) printf '%s\n' "Run in a terminal for interactive setup / 対話式設定は端末から実行してください (--yes で省略できます)" ;;
+    setup.unknown_argument) printf 'Unknown argument / 不明な引数: %s\n' "$1" ;;
+    setup.option_value_missing) printf 'Missing value / 値がありません: %s\n' "$1" ;;
+    setup.arch_unsupported) printf '%s\n' "This setup supports x86_64 only / このセットアップはx86_64専用です" ;;
+    setup.os_info_missing) printf '%s\n' "Could not read OS information / OS情報を読み込めません" ;;
+    setup.os_version_warning) printf 'Warning: unsupported OS %s / 警告: サポート対象外のOSです (%s)\n' "$1" "$1" ;;
+    setup.sudo_required) printf '%s\n' "Run setup with sudo / セットアップにはsudoで実行してください" ;;
+    setup.bootstrap_start) printf '%s\n' "Required setup files are missing; downloading from GitHub / セットアップに必要なファイルがないためGitHubから取得します" ;;
+    setup.download_tool_missing) printf '%s\n' "curl, wget, or python3 is required / ダウンロードにはcurl、wget、またはpython3が必要です" ;;
+    setup.archive_invalid) printf '%s\n' "Invalid setup archive / ダウンロードしたセットアップファイルの構成が不正です" ;;
+    setup.extract_failed) printf 'Could not extract setup files to %s / セットアップファイルを展開できません: %s\n' "$1" "$1" ;;
+    setup.bootstrap_rerun) printf 'Rerunning setup from %s / 取得したセットアップ一式から再実行します: %s\n' "$1" "$1" ;;
+    setup.target_user_missing) printf '%s\n' "Could not determine target user / 対象ユーザーを特定できません" ;;
+    *) printf 'Unknown message key: %s\n' "$key" ;;
+  esac
+}
+
 usage() {
+  setup_print setup.usage_heading
   cat <<'EOF'
-Usage: sudo ./setup.sh [options]
   --launcher-mode local|remote
   --launcher-url URL
   --launcher-image IMAGE
@@ -51,6 +85,7 @@ Usage: sudo ./setup.sh [options]
   --no-static-ip
   --yes
 EOF
+  setup_print setup.usage_interactive
 }
 
 setup_files_present() {
@@ -62,6 +97,15 @@ setup_files_present() {
 }
 
 while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --launcher-mode|--launcher-url|--launcher-image|--primary-output|--disable-internal-display|--internal-output|--audio-sink|--lid-inhibit|--remote-profile|--network-type|--interface|--connection|--address|--gateway|--dns)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        setup_print setup.option_value_missing "$1" >&2
+        usage
+        exit 2
+      fi
+      ;;
+  esac
   case "$1" in
     --launcher-mode) LAUNCHER_MODE=$2; shift 2 ;;
     --launcher-url) LAUNCHER_URL=$2; shift 2 ;;
@@ -81,7 +125,7 @@ while [[ $# -gt 0 ]]; do
     --no-static-ip) NO_STATIC_IP=true; shift ;;
     --yes) YES=true; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+    *) setup_print setup.unknown_argument "$1" >&2; usage; exit 2 ;;
   esac
 done
 
@@ -91,67 +135,12 @@ load_existing() {
   source "$CONFIG_FILE"
 }
 
-message() {
-  local key=$1
-  if [[ "$WIZARD_LANGUAGE" == "en" ]]; then
-    case "$key" in
-      header) printf '%s' "Configure the kiosk. Existing display, audio, and network settings will be kept." ;;
-      mode_prompt) printf '%s' "Launcher mode (local/remote)" ;;
-      mode_invalid) printf '%s' "Enter local or remote." ;;
-      url_prompt) printf '%s' "Launcher URL" ;;
-      url_invalid) printf '%s' "Enter a URL starting with http:// or https://." ;;
-      image_prompt) printf '%s' "Launcher Docker image" ;;
-      image_invalid) printf '%s' "Enter a Docker image name without spaces." ;;
-      profile_list) printf '%s' "Available remote profiles" ;;
-      profile_prompt) printf '%s' "Remote profile" ;;
-      profile_invalid) printf '%s' "Enter a profile name from the list." ;;
-      no_profiles) printf '%s' "No remote profiles are available." ;;
-      summary) printf '%s' "Configuration summary:" ;;
-      mode_label) printf '%s' "Launcher mode" ;;
-      url_label) printf '%s' "Launcher URL" ;;
-      image_label) printf '%s' "Docker image" ;;
-      profile_label) printf '%s' "Remote profile" ;;
-      confirm_prompt) printf '%s' "Continue with these settings? [Y/n]: " ;;
-      confirm_error) printf '%s' "Could not read confirmation." ;;
-      confirm_invalid) printf '%s' "Enter y or n." ;;
-      cancel) printf '%s' "Setup cancelled." ;;
-      read_error) printf '%s' "Could not read input" ;;
-      *) printf '%s' "$key" ;;
-    esac
-  else
-    case "$key" in
-      header) printf '%s' "キオスクの設定を入力してください。表示・音声・ネットワーク等は現在の設定を維持します。" ;;
-      mode_prompt) printf '%s' "起動方式 (local/remote)" ;;
-      mode_invalid) printf '%s' "local または remote を入力してください" ;;
-      url_prompt) printf '%s' "ランチャーの接続URL" ;;
-      url_invalid) printf '%s' "http:// または https:// から始まるURLを入力してください" ;;
-      image_prompt) printf '%s' "ランチャーのDockerイメージ" ;;
-      image_invalid) printf '%s' "空白を含まないDockerイメージ名を入力してください" ;;
-      profile_list) printf '%s' "利用可能なリモコンプロファイル" ;;
-      profile_prompt) printf '%s' "リモコンプロファイル" ;;
-      profile_invalid) printf '%s' "一覧にあるプロファイル名を入力してください" ;;
-      no_profiles) printf '%s' "利用可能なリモコンプロファイルがありません" ;;
-      summary) printf '%s' "設定内容:" ;;
-      mode_label) printf '%s' "起動方式" ;;
-      url_label) printf '%s' "接続URL" ;;
-      image_label) printf '%s' "Dockerイメージ" ;;
-      profile_label) printf '%s' "リモコンプロファイル" ;;
-      confirm_prompt) printf '%s' "この設定でセットアップを続行しますか? [Y/n]: " ;;
-      confirm_error) printf '%s' "確認入力を読み取れません" ;;
-      confirm_invalid) printf '%s' "y または n を入力してください" ;;
-      cancel) printf '%s' "セットアップをキャンセルしました" ;;
-      read_error) printf '%s' "入力を読み取れません" ;;
-      *) printf '%s' "$key" ;;
-    esac
-  fi
-}
-
 ask_value() {
   local label=$1
   local default=$2
   local value
   if ! read -r -p "${label} [${default}]: " value; then
-    printf '%s: %s\n' "$(message read_error)" "$label" >&2
+    tv_kiosk_print wizard.read_error "$label" >&2
     return 1
   fi
   REPLY=${value:-$default}
@@ -165,38 +154,17 @@ configure_interactively() {
   local profile_name
   local profile_valid
   local confirm
-  local language_choice
-  local language_default
-  local language_default_number
-  local locale
   local available_profiles=()
 
-  locale=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
-  language_default=en
-  language_default_number=2
-  if [[ "$locale" == ja* ]]; then
-    language_default=ja
-    language_default_number=1
-  fi
-  while true; do
-    if ! read -r -p "表示言語 / Language [1=日本語, 2=English] (default ${language_default_number}): " language_choice; then
-      echo "言語選択を読み取れません / Could not read language selection." >&2
-      return 1
-    fi
-    case "${language_choice:-$language_default_number}" in
-      1|ja|Japanese|日本語) WIZARD_LANGUAGE=ja; break ;;
-      2|en|English) WIZARD_LANGUAGE=en; break ;;
-      *) echo "1 (日本語) または 2 (English) を入力してください / Enter 1 (Japanese) or 2 (English)." >&2 ;;
-    esac
-  done
+  tv_kiosk_select_language || return 1
 
-  echo "$(message header)"
+  tv_kiosk_print wizard.header
 
   while true; do
-    ask_value "$(message mode_prompt)" "$LAUNCHER_MODE" || return 1
+    ask_value "$(tv_kiosk_message wizard.mode_prompt)" "$LAUNCHER_MODE" || return 1
     case "$REPLY" in
       local|remote) LAUNCHER_MODE=$REPLY; break ;;
-      *) echo "$(message mode_invalid)" >&2 ;;
+      *) tv_kiosk_print wizard.mode_invalid >&2 ;;
     esac
   done
 
@@ -212,23 +180,23 @@ configure_interactively() {
     fi
   fi
   while true; do
-    ask_value "$(message url_prompt)" "$url_default" || return 1
+    ask_value "$(tv_kiosk_message wizard.url_prompt)" "$url_default" || return 1
     if [[ "$REPLY" =~ ^https?://[^[:space:]]+$ ]]; then
       LAUNCHER_URL=$REPLY
       break
     fi
-    echo "$(message url_invalid)" >&2
+    tv_kiosk_print wizard.url_invalid >&2
   done
 
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
     image_default=$LAUNCHER_IMAGE
     while true; do
-      ask_value "$(message image_prompt)" "$image_default" || return 1
+      ask_value "$(tv_kiosk_message wizard.image_prompt)" "$image_default" || return 1
       if [[ -n "$REPLY" && ! "$REPLY" =~ [[:space:]] ]]; then
         LAUNCHER_IMAGE=$REPLY
         break
       fi
-      echo "$(message image_invalid)" >&2
+      tv_kiosk_print wizard.image_invalid >&2
     done
   fi
 
@@ -238,12 +206,12 @@ configure_interactively() {
     available_profiles+=("${profile_name%.conf}")
   done
   if [[ ${#available_profiles[@]} -eq 0 ]]; then
-    echo "$(message no_profiles)" >&2
+    tv_kiosk_print wizard.no_profiles >&2
     return 1
   fi
-  printf '%s: %s\n' "$(message profile_list)" "${available_profiles[*]}"
+  tv_kiosk_print wizard.profile_list "${available_profiles[*]}"
   while true; do
-    ask_value "$(message profile_prompt)" "$REMOTE_PROFILE" || return 1
+    ask_value "$(tv_kiosk_message wizard.profile_prompt)" "$REMOTE_PROFILE" || return 1
     profile_valid=false
     for profile_name in "${available_profiles[@]}"; do
       if [[ "$REPLY" == "$profile_name" ]]; then
@@ -255,47 +223,47 @@ configure_interactively() {
       REMOTE_PROFILE=$REPLY
       break
     fi
-    echo "$(message profile_invalid)" >&2
+    tv_kiosk_print wizard.profile_invalid >&2
   done
 
   echo
-  echo "$(message summary)"
-  echo "  $(message mode_label): $LAUNCHER_MODE"
-  echo "  $(message url_label): $LAUNCHER_URL"
+  tv_kiosk_print wizard.summary
+  tv_kiosk_print wizard.mode_summary "$LAUNCHER_MODE"
+  tv_kiosk_print wizard.url_summary "$LAUNCHER_URL"
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
-    echo "  $(message image_label): $LAUNCHER_IMAGE"
+    tv_kiosk_print wizard.image_summary "$LAUNCHER_IMAGE"
   fi
-  echo "  $(message profile_label): $REMOTE_PROFILE"
+  tv_kiosk_print wizard.profile_summary "$REMOTE_PROFILE"
   while true; do
-    if ! read -r -p "$(message confirm_prompt)" confirm; then
-      echo "$(message confirm_error)" >&2
+    if ! read -r -p "$(tv_kiosk_message wizard.confirm_prompt)" confirm; then
+      tv_kiosk_print wizard.confirm_error >&2
       return 1
     fi
     case "$confirm" in
       ""|y|Y) break ;;
-      n|N) echo "$(message cancel)"; exit 0 ;;
-      *) echo "$(message confirm_invalid)" >&2 ;;
+      n|N) tv_kiosk_print wizard.cancel; exit 0 ;;
+      *) tv_kiosk_print wizard.confirm_invalid >&2 ;;
     esac
   done
 }
 
-if [[ "$(uname -m)" != "x86_64" ]]; then echo "このセットアップはx86_64専用です" >&2; exit 1; fi
-if [[ ! -r /etc/os-release ]]; then echo "OS情報を読み込めません" >&2; exit 1; fi
+if [[ "$(uname -m)" != "x86_64" ]]; then setup_print setup.arch_unsupported >&2; exit 1; fi
+if [[ ! -r /etc/os-release ]]; then setup_print setup.os_info_missing >&2; exit 1; fi
 source /etc/os-release
 ubuntu_major="${VERSION_ID:-}"
 ubuntu_major="${ubuntu_major%%.*}"
 if [[ "${ID:-}" != "ubuntu" ]] || [[ ! "$ubuntu_major" =~ ^[0-9]+$ ]] || (( 10#$ubuntu_major < 24 )); then
-  echo "警告: Ubuntu 24未満またはUbuntu以外の環境です (${PRETTY_NAME:-unknown})" >&2
+  setup_print setup.os_version_warning "${PRETTY_NAME:-unknown}" >&2
 fi
 
-if [[ $EUID -ne 0 ]]; then echo "セットアップにはsudoで実行してください"; exit 1; fi
+if [[ $EUID -ne 0 ]]; then setup_print setup.sudo_required; exit 1; fi
 
 if ! setup_files_present "$SCRIPT_DIR"; then
-  echo "セットアップに必要なファイルが見つからないため、GitHubから取得します。"
+  setup_print setup.bootstrap_start
   bootstrap_dir="/opt/tv-kiosk-setup/${SETUP_RELEASE_TAG}"
   if ! setup_files_present "$bootstrap_dir"; then
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
-      echo "ダウンロードに必要なcurl、wget、またはpython3がありません" >&2
+      setup_print setup.download_tool_missing >&2
       exit 1
     fi
     bootstrap_tmp=$(mktemp -d)
@@ -319,23 +287,23 @@ PY
     tar -xzf "$archive" -C "$bootstrap_tmp"
     source_dir=$(find "$bootstrap_tmp" -mindepth 1 -maxdepth 1 -type d -print -quit || true)
     if [[ -z "$source_dir" ]] || ! setup_files_present "$source_dir"; then
-      echo "ダウンロードしたセットアップファイルの構成が不正です" >&2
+      setup_print setup.archive_invalid >&2
       exit 1
     fi
     install -d -m 0755 "$bootstrap_dir"
     cp -a "${source_dir}/." "${bootstrap_dir}/"
   fi
   if ! setup_files_present "$bootstrap_dir"; then
-    echo "セットアップファイルの展開に失敗しました: $bootstrap_dir" >&2
+    setup_print setup.extract_failed "$bootstrap_dir" >&2
     exit 1
   fi
-  echo "取得したセットアップ一式から再実行します: $bootstrap_dir"
+  setup_print setup.bootstrap_rerun "$bootstrap_dir"
   bash "${bootstrap_dir}/setup.sh" "${ORIGINAL_ARGS[@]}"
   exit $?
 fi
 
 TARGET_USER="${SUDO_USER:-${USER:-}}"
-if [[ -z "$TARGET_USER" || "$TARGET_USER" == "root" ]]; then echo "対象ユーザーを特定できません"; exit 1; fi
+if [[ -z "$TARGET_USER" || "$TARGET_USER" == "root" ]]; then setup_print setup.target_user_missing; exit 1; fi
 TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 CONFIG_DIR="${TARGET_HOME}/.config/tv-launcher"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
@@ -360,6 +328,7 @@ ARG_NETWORK_ADDRESS_CIDR="$NETWORK_ADDRESS_CIDR"
 ARG_NETWORK_GATEWAY="$NETWORK_GATEWAY"
 ARG_NETWORK_DNS="$NETWORK_DNS"
 load_existing
+tv_kiosk_load_language "$CONFIG_FILE"
 SAVED_LAUNCHER_MODE=${LAUNCHER_MODE:-local}
 LAUNCHER_MODE=${ARG_LAUNCHER_MODE:-${LAUNCHER_MODE:-local}}
 LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
@@ -379,6 +348,7 @@ NETWORK_CONNECTION=${ARG_NETWORK_CONNECTION:-${NETWORK_CONNECTION:-}}
 NETWORK_ADDRESS_CIDR=${ARG_NETWORK_ADDRESS_CIDR:-${NETWORK_ADDRESS_CIDR:-}}
 NETWORK_GATEWAY=${ARG_NETWORK_GATEWAY:-${NETWORK_GATEWAY:-}}
 NETWORK_DNS=${ARG_NETWORK_DNS:-${NETWORK_DNS:-}}
+export UI_LANGUAGE
 
 if [[ "$YES" != true && -t 0 ]]; then
   configure_interactively || exit 1
@@ -433,6 +403,7 @@ INTERNAL_OUTPUT=${INTERNAL_OUTPUT:-eDP-1}
 AUDIO_SINK=${AUDIO_SINK:-}
 INHIBIT_LID_SUSPEND=${INHIBIT_LID_SUSPEND}
 REMOTE_PROFILE=${REMOTE_PROFILE}
+UI_LANGUAGE=${UI_LANGUAGE}
 CHROME_USER_DATA_DIR=\$HOME/.config/google-chrome-tv
 NETWORK_STATIC_ENABLED=$([[ "$NO_STATIC_IP" == true ]] && echo false || echo ${NETWORK_STATIC_ENABLED:-false})
 NETWORK_TYPE=${NETWORK_TYPE:-auto}
@@ -448,6 +419,7 @@ export LAUNCHER_IMAGE
 install -d -m 0755 "${TARGET_HOME}/.local/bin"
 install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
 install -m 0755 "${SCRIPT_DIR}/toggle_osk.sh" "${TARGET_HOME}/.local/bin/toggle_osk.sh"
+install -m 0755 "${SCRIPT_DIR}/scripts/i18n.sh" "${TARGET_HOME}/.local/bin/i18n.sh"
 install -m 0755 "${SCRIPT_DIR}/scripts/remote_actions.sh" "${TARGET_HOME}/.local/bin/remote_actions.sh"
 chown "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.config" "${TARGET_HOME}/.local" "${TARGET_HOME}/.local/share"
 chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}" "${LOG_DIR}" "${CHROME_DATA_DIR}"
@@ -517,16 +489,16 @@ if [[ "$LAUNCHER_MODE" == "local" ]]; then
     sleep 2
   done
   if [[ "$ready" != true ]]; then
-    echo "ランチャーの起動確認に失敗しました。Composeログ:" >&2
+    setup_print setup.launcher_health_failed >&2
     docker compose -f "${SCRIPT_DIR}/compose.yml" -p tv-carousel-launcher logs --tail=80 launcher >&2 || true
     exit 1
   fi
 fi
 if ufw status 2>/dev/null | grep -q "Status: active"; then
-  echo "ufwが有効です。SSH接続には必要に応じて sudo ufw allow 22/tcp を実行してください。"
+  setup_print setup.ufw_ssh
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
-    echo "他端末からランチャーを管理する場合は、必要に応じて sudo ufw allow 8080/tcp も実行してください。"
+    setup_print setup.ufw_launcher
   fi
 fi
 
-echo "セットアップが完了しました。再ログインするとキオスクが起動します。"
+setup_print setup.complete

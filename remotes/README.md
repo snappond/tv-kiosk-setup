@@ -21,11 +21,11 @@ sudo apt install -y x11-utils usbutils
 X11セッション上の端末から生成スクリプトを実行します。SSHから行う場合は、X11の `DISPLAY` と認証情報が利用できる必要があります。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.9
+cd /opt/tv-kiosk-setup/v0.0.10
 sudo bash scripts/generate_remote_profile.sh
 ```
 
-プロファイル名を入力した後、操作ごとにEnterでキー取得、`s`でスキップ、`q`で残りを終了できます。Enterを選ぶとキー取得ウィンドウが開くので、そのウィンドウにフォーカスしてリモコンのボタンを押します。取得したkeysymは自動でプロファイルに記録されます。端末に戻って次の操作を選び、必要な分だけ繰り返します。生成先は `remotes/<profile>.conf` です。
+スクリプトでも日本語／Englishを選択できます。プロファイル名を入力した後、操作ごとにEnterでキー取得、`s`でスキップ、`q`で残りを終了できます。Enterを選ぶとキー取得ウィンドウが開くので、そのウィンドウにフォーカスしてリモコンのボタンを押します。取得したkeysymは自動でプロファイルに記録されます。端末に戻って次の操作を選び、必要な分だけ繰り返します。生成先は `remotes/<profile>.conf` です。
 
 ## プロファイル適用
 
