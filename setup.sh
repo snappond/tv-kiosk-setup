@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.4"
+SETUP_RELEASE_TAG="v0.0.5"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -152,7 +152,8 @@ TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 CONFIG_DIR="${TARGET_HOME}/.config/tv-launcher"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 LOG_DIR="${TARGET_HOME}/.local/share/tv-launcher"
-mkdir -p "${CONFIG_DIR}" "${LOG_DIR}"
+CHROME_DATA_DIR="${TARGET_HOME}/.config/google-chrome-tv"
+mkdir -p "${CONFIG_DIR}" "${LOG_DIR}" "${CHROME_DATA_DIR}"
 exec > >(tee -a "${LOG_DIR}/setup.log") 2>&1
 
 ARG_LAUNCHER_MODE="$LAUNCHER_MODE"
@@ -252,7 +253,8 @@ install -d -m 0755 "${TARGET_HOME}/.local/bin"
 install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
 install -m 0755 "${SCRIPT_DIR}/toggle_osk.sh" "${TARGET_HOME}/.local/bin/toggle_osk.sh"
 install -m 0755 "${SCRIPT_DIR}/scripts/remote_actions.sh" "${TARGET_HOME}/.local/bin/remote_actions.sh"
-chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}" "${LOG_DIR}"
+chown "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.config" "${TARGET_HOME}/.local" "${TARGET_HOME}/.local/share"
+chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}" "${LOG_DIR}" "${CHROME_DATA_DIR}"
 
 PROFILE_FILE="${SCRIPT_DIR}/remotes/${REMOTE_PROFILE}.conf"
 if [[ -f "$PROFILE_FILE" ]]; then
