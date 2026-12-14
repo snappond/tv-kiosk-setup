@@ -1,0 +1,16 @@
+services:
+  launcher:
+    image: tv-carousel-launcher:local
+    build:
+      context: /opt/tv-carousel-launcher
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DATA_DIR: "/data"
+      PRESETS_DIR: "/app/presets"
+    volumes:
+      - launcher-data:/data
+    restart: unless-stopped
+volumes:
+  launcher-data:

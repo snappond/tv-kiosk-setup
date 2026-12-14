@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+LAUNCHER_MODE=""
+LAUNCHER_URL=""
+PRIMARY_OUTPUT=""
+DISABLE_INTERNAL_DISPLAY=""
+INTERNAL_OUTPUT=""
+AUDIO_SINK=""
+INHIBIT_LID_SUSPEND=""
+REMOTE_PROFILE=""
+NETWORK_TYPE=""
+NETWORK_INTERFACE=""
+NETWORK_CONNECTION=""
+NETWORK_ADDRESS_CIDR=""
+NETWORK_GATEWAY=""
+NETWORK_DNS=""
+NO_STATIC_IP=false
+YES=false
+
+usage() {
+  cat <<'EOF'
+Usage: sudo ./setup.sh [options]
+  --launcher-mode local|remote
+  --launcher-url URL
+  --primary-output OUTPUT
+  --disable-internal-display true|false
+  --internal-output OUTPUT
+  --audio-sink SINK
+  --lid-inhibit true|false
+  --remote-profile NAME
+  --network-type wifi|ethernet|auto
+  --interface NAME
+  --connection NAME
+  --address CIDR
+  --gateway ADDRESS
+  --dns LIST
+  --no-static-ip
+  --yes
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --launcher-mode) LAUNCHER_MODE=$2; shift 2 ;;
+    --launcher-url) LAUNCHER_URL=$2; shift 2 ;;
+    --primary-output) PRIMARY_OUTPUT=$2; shift 2 ;;
+    --disable-internal-display) DISABLE_INTERNAL_DISPLAY=$2; shift 2 ;;
+    --internal-output) INTERNAL_OUTPUT=$2; shift 2 ;;
+    --audio-sink) AUDIO_SINK=$2; shift 2 ;;
+    --lid-inhibit) INHIBIT_LID_SUSPEND=$2; shift 2 ;;
+    --remote-profile) REMOTE_PROFILE=$2; shift 2 ;;
+    --network-type) NETWORK_TYPE=$2; shift 2 ;;
+    --interface) NETWORK_INTERFACE=$2; shift 2 ;;
+    --connection) NETWORK_CONNECTION=$2; shift 2 ;;
+    --address) NETWORK_ADDRESS_CIDR=$2; shift 2 ;;
+    --gateway) NETWORK_GATEWAY=$2; shift 2 ;;
+    --dns) NETWORK_DNS=$2; shift 2 ;;
+    --no-static-ip) NO_STATIC_IP=true; shift ;;
+    --yes) YES=true; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+  esac
+done
+
+load_existing() {
+  [[ -f "$CONFIG_FILE" ]] || return 0
+  # shellcheck disable=SC1090
+  source "$CONFIG_FILE"
+}
+
+if [[ "$(uname -m)" != "x86_64" ]]; then echo "このセットアップはx86_64専用です" >&2; exit 1; fi
+if [[ ! -r /etc/os-release ]]; then echo "OS情報を読み込めません" >&2; exit 1; fi
+source /etc/os-release
+if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
+  echo "警告: Ubuntu 24.04以外の環境です (${PRETTY_NAME:-unknown})" >&2
+fi
+
+if [[ $EUID -ne 0 ]]; then echo "セットアップにはsudoで実行してください"; exit 1; fi
+TARGET_USER="${SUDO_USER:-${USER:-}}"
+if [[ -z "$TARGET_USER" || "$TARGET_USER" == "root" ]]; then echo "対象ユーザーを特定できません"; exit 1; fi
+TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+CONFIG_DIR="${TARGET_HOME}/.config/tv-launcher"
+CONFIG_FILE="${CONFIG_DIR}/config.env"
+LOG_DIR="${TARGET_HOME}/.local/share/tv-launcher"
+mkdir -p "${CONFIG_DIR}" "${LOG_DIR}"
+exec > >(tee -a "${LOG_DIR}/setup.log") 2>&1
+
+ARG_LAUNCHER_MODE="$LAUNCHER_MODE"
+ARG_LAUNCHER_URL="$LAUNCHER_URL"
+ARG_PRIMARY_OUTPUT="$PRIMARY_OUTPUT"
+ARG_DISABLE_INTERNAL_DISPLAY="$DISABLE_INTERNAL_DISPLAY"
+ARG_INTERNAL_OUTPUT="$INTERNAL_OUTPUT"
+ARG_AUDIO_SINK="$AUDIO_SINK"
+ARG_INHIBIT_LID_SUSPEND="$INHIBIT_LID_SUSPEND"
+ARG_REMOTE_PROFILE="$REMOTE_PROFILE"
+ARG_NETWORK_TYPE="$NETWORK_TYPE"
+ARG_NETWORK_INTERFACE="$NETWORK_INTERFACE"
+ARG_NETWORK_CONNECTION="$NETWORK_CONNECTION"
+ARG_NETWORK_ADDRESS_CIDR="$NETWORK_ADDRESS_CIDR"
+ARG_NETWORK_GATEWAY="$NETWORK_GATEWAY"
+ARG_NETWORK_DNS="$NETWORK_DNS"
+load_existing
+LAUNCHER_MODE=${ARG_LAUNCHER_MODE:-${LAUNCHER_MODE:-local}}
+LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
+PRIMARY_OUTPUT=${ARG_PRIMARY_OUTPUT:-${PRIMARY_OUTPUT:-}}
+DISABLE_INTERNAL_DISPLAY=${ARG_DISABLE_INTERNAL_DISPLAY:-${DISABLE_INTERNAL_DISPLAY:-false}}
+INTERNAL_OUTPUT=${ARG_INTERNAL_OUTPUT:-${INTERNAL_OUTPUT:-eDP-1}}
+AUDIO_SINK=${ARG_AUDIO_SINK:-${AUDIO_SINK:-}}
+INHIBIT_LID_SUSPEND=${ARG_INHIBIT_LID_SUSPEND:-${INHIBIT_LID_SUSPEND:-true}}
+REMOTE_PROFILE=${ARG_REMOTE_PROFILE:-${REMOTE_PROFILE:-default}}
+NETWORK_TYPE=${ARG_NETWORK_TYPE:-${NETWORK_TYPE:-auto}}
+NETWORK_INTERFACE=${ARG_NETWORK_INTERFACE:-${NETWORK_INTERFACE:-}}
+NETWORK_CONNECTION=${ARG_NETWORK_CONNECTION:-${NETWORK_CONNECTION:-}}
+NETWORK_ADDRESS_CIDR=${ARG_NETWORK_ADDRESS_CIDR:-${NETWORK_ADDRESS_CIDR:-}}
+NETWORK_GATEWAY=${ARG_NETWORK_GATEWAY:-${NETWORK_GATEWAY:-}}
+NETWORK_DNS=${ARG_NETWORK_DNS:-${NETWORK_DNS:-}}
+
+apt-get update
+export DEBIAN_FRONTEND=noninteractive
+apt-get install -y openbox lightdm xserver-xorg x11-xserver-utils xdotool xbindkeys wmctrl onboard pipewire pipewire-pulse wireplumber network-manager ufw curl ca-certificates gnupg
+if ! command -v google-chrome-stable >/dev/null 2>&1; then
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" >/etc/apt/sources.list.d/google-chrome.list
+  apt-get update
+  apt-get install -y google-chrome-stable
+fi
+
+if [[ -z "$LAUNCHER_URL" ]]; then
+  if [[ "$LAUNCHER_MODE" == "local" ]]; then LAUNCHER_URL="http://localhost:8080"; else LAUNCHER_URL="http://${NETWORK_CONNECTION:-launcher}:8080"; fi
+fi
+if [[ "$LAUNCHER_MODE" == "local" ]]; then
+  if ! command -v docker >/dev/null 2>&1; then
+    install -m 0755 /dev/null /tmp/docker-keyring-placeholder >/dev/null 2>&1 || true
+    apt-get install -y ca-certificates curl
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo \"$UBUNTU_CODENAME\") stable" >/etc/apt/sources.list.d/docker.list
+    apt-get update
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  fi
+  systemctl enable --now docker
+  usermod -aG docker "$TARGET_USER"
+fi
+
+if [[ -z "$PRIMARY_OUTPUT" ]]; then PRIMARY_OUTPUT=$(xrandr --query 2>/dev/null | awk '/ connected primary/{print $1; exit}' || true); fi
+if [[ -z "$PRIMARY_OUTPUT" ]]; then PRIMARY_OUTPUT=$(xrandr --query 2>/dev/null | awk '/ connected/{print $1; exit}' || true); fi
+[[ -n "$DISABLE_INTERNAL_DISPLAY" ]] || DISABLE_INTERNAL_DISPLAY=false
+[[ -n "$INHIBIT_LID_SUSPEND" ]] || INHIBIT_LID_SUSPEND=true
+[[ -n "$REMOTE_PROFILE" ]] || REMOTE_PROFILE=default
+
+cat >"${CONFIG_FILE}" <<EOF
+LAUNCHER_MODE=$LAUNCHER_MODE
+LAUNCHER_URL=$LAUNCHER_URL
+LAUNCHER_REPO_DIR=${LAUNCHER_REPO_DIR:-/opt/tv-carousel-launcher}
+PRIMARY_OUTPUT=${PRIMARY_OUTPUT:-}
+DISABLE_INTERNAL_DISPLAY=${DISABLE_INTERNAL_DISPLAY}
+INTERNAL_OUTPUT=${INTERNAL_OUTPUT:-eDP-1}
+AUDIO_SINK=${AUDIO_SINK:-}
+INHIBIT_LID_SUSPEND=${INHIBIT_LID_SUSPEND}
+REMOTE_PROFILE=${REMOTE_PROFILE}
+CHROME_USER_DATA_DIR=\$HOME/.config/google-chrome-tv
+NETWORK_STATIC_ENABLED=$([[ "$NO_STATIC_IP" == true ]] && echo false || echo ${NETWORK_STATIC_ENABLED:-false})
+NETWORK_TYPE=${NETWORK_TYPE:-auto}
+NETWORK_INTERFACE=${NETWORK_INTERFACE:-}
+NETWORK_CONNECTION=${NETWORK_CONNECTION:-}
+NETWORK_ADDRESS_CIDR=${NETWORK_ADDRESS_CIDR:-}
+NETWORK_GATEWAY=${NETWORK_GATEWAY:-}
+NETWORK_DNS=${NETWORK_DNS:-}
+EOF
+chmod 600 "${CONFIG_FILE}"
+
+install -d -m 0755 "${TARGET_HOME}/.local/bin"
+install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
+install -m 0755 "${SCRIPT_DIR}/toggle_osk.sh" "${TARGET_HOME}/.local/bin/toggle_osk.sh"
+install -m 0755 "${SCRIPT_DIR}/scripts/remote_actions.sh" "${TARGET_HOME}/.local/bin/remote_actions.sh"
+chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}"
+
+PROFILE_FILE="${SCRIPT_DIR}/remotes/${REMOTE_PROFILE}.conf"
+if [[ -f "$PROFILE_FILE" ]]; then
+  XBIND="${TARGET_HOME}/.xbindkeysrc"
+  : >"${XBIND}"
+  while IFS='=' read -r action keysym; do
+    [[ -z "$action" || "$action" == \#* ]] && continue
+    cat >>"${XBIND}" <<EOF
+"${TARGET_HOME}/.local/bin/remote_actions.sh $action"
+  $keysym
+
+EOF
+  done <"$PROFILE_FILE"
+  chown "$TARGET_USER:$TARGET_USER" "$XBIND"
+fi
+
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat >/etc/lightdm/lightdm.conf.d/99-tv-kiosk.conf <<EOF
+[Seat:*]
+autologin-user=$TARGET_USER
+autologin-user-timeout=0
+greeter-session=lightdm-gtk-greeter
+EOF
+
+mkdir -p "${TARGET_HOME}/.config/openbox"
+cat >"${TARGET_HOME}/.config/openbox/autostart" <<EOF
+xset s off -dpms s noblank &
+xbindkeys &
+\$HOME/.local/bin/kiosk_loop.sh &
+EOF
+chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.config/openbox"
+
+if [[ "$INHIBIT_LID_SUSPEND" == "true" ]]; then
+  mkdir -p /etc/systemd/logind.conf.d
+  cat >/etc/systemd/logind.conf.d/99-tv-kiosk.conf <<'EOF'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+  systemctl restart systemd-logind
+fi
+
+if [[ "$LAUNCHER_MODE" == "local" && "$NO_STATIC_IP" == false && -n "$NETWORK_ADDRESS_CIDR" ]]; then
+  bash "${SCRIPT_DIR}/scripts/network_static.sh" --address "$NETWORK_ADDRESS_CIDR" ${NETWORK_INTERFACE:+--interface "$NETWORK_INTERFACE"} ${NETWORK_CONNECTION:+--connection "$NETWORK_CONNECTION"} ${NETWORK_GATEWAY:+--gateway "$NETWORK_GATEWAY"} ${NETWORK_DNS:+--dns "$NETWORK_DNS"} ${YES:+--yes}
+fi
+
+echo "セットアップが完了しました。再ログインするとキオスクが起動します。"
