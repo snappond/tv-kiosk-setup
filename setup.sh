@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.8"
+SETUP_RELEASE_TAG="v0.0.9"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -91,12 +91,67 @@ load_existing() {
   source "$CONFIG_FILE"
 }
 
+message() {
+  local key=$1
+  if [[ "$WIZARD_LANGUAGE" == "en" ]]; then
+    case "$key" in
+      header) printf '%s' "Configure the kiosk. Existing display, audio, and network settings will be kept." ;;
+      mode_prompt) printf '%s' "Launcher mode (local/remote)" ;;
+      mode_invalid) printf '%s' "Enter local or remote." ;;
+      url_prompt) printf '%s' "Launcher URL" ;;
+      url_invalid) printf '%s' "Enter a URL starting with http:// or https://." ;;
+      image_prompt) printf '%s' "Launcher Docker image" ;;
+      image_invalid) printf '%s' "Enter a Docker image name without spaces." ;;
+      profile_list) printf '%s' "Available remote profiles" ;;
+      profile_prompt) printf '%s' "Remote profile" ;;
+      profile_invalid) printf '%s' "Enter a profile name from the list." ;;
+      no_profiles) printf '%s' "No remote profiles are available." ;;
+      summary) printf '%s' "Configuration summary:" ;;
+      mode_label) printf '%s' "Launcher mode" ;;
+      url_label) printf '%s' "Launcher URL" ;;
+      image_label) printf '%s' "Docker image" ;;
+      profile_label) printf '%s' "Remote profile" ;;
+      confirm_prompt) printf '%s' "Continue with these settings? [Y/n]: " ;;
+      confirm_error) printf '%s' "Could not read confirmation." ;;
+      confirm_invalid) printf '%s' "Enter y or n." ;;
+      cancel) printf '%s' "Setup cancelled." ;;
+      read_error) printf '%s' "Could not read input" ;;
+      *) printf '%s' "$key" ;;
+    esac
+  else
+    case "$key" in
+      header) printf '%s' "キオスクの設定を入力してください。表示・音声・ネットワーク等は現在の設定を維持します。" ;;
+      mode_prompt) printf '%s' "起動方式 (local/remote)" ;;
+      mode_invalid) printf '%s' "local または remote を入力してください" ;;
+      url_prompt) printf '%s' "ランチャーの接続URL" ;;
+      url_invalid) printf '%s' "http:// または https:// から始まるURLを入力してください" ;;
+      image_prompt) printf '%s' "ランチャーのDockerイメージ" ;;
+      image_invalid) printf '%s' "空白を含まないDockerイメージ名を入力してください" ;;
+      profile_list) printf '%s' "利用可能なリモコンプロファイル" ;;
+      profile_prompt) printf '%s' "リモコンプロファイル" ;;
+      profile_invalid) printf '%s' "一覧にあるプロファイル名を入力してください" ;;
+      no_profiles) printf '%s' "利用可能なリモコンプロファイルがありません" ;;
+      summary) printf '%s' "設定内容:" ;;
+      mode_label) printf '%s' "起動方式" ;;
+      url_label) printf '%s' "接続URL" ;;
+      image_label) printf '%s' "Dockerイメージ" ;;
+      profile_label) printf '%s' "リモコンプロファイル" ;;
+      confirm_prompt) printf '%s' "この設定でセットアップを続行しますか? [Y/n]: " ;;
+      confirm_error) printf '%s' "確認入力を読み取れません" ;;
+      confirm_invalid) printf '%s' "y または n を入力してください" ;;
+      cancel) printf '%s' "セットアップをキャンセルしました" ;;
+      read_error) printf '%s' "入力を読み取れません" ;;
+      *) printf '%s' "$key" ;;
+    esac
+  fi
+}
+
 ask_value() {
   local label=$1
   local default=$2
   local value
   if ! read -r -p "${label} [${default}]: " value; then
-    echo "入力を読み取れません: $label" >&2
+    printf '%s: %s\n' "$(message read_error)" "$label" >&2
     return 1
   fi
   REPLY=${value:-$default}
@@ -110,15 +165,38 @@ configure_interactively() {
   local profile_name
   local profile_valid
   local confirm
+  local language_choice
+  local language_default
+  local language_default_number
+  local locale
   local available_profiles=()
 
-  echo "キオスクの設定を入力してください。表示・音声・ネットワーク等は現在の設定を維持します。"
+  locale=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
+  language_default=en
+  language_default_number=2
+  if [[ "$locale" == ja* ]]; then
+    language_default=ja
+    language_default_number=1
+  fi
+  while true; do
+    if ! read -r -p "表示言語 / Language [1=日本語, 2=English] (default ${language_default_number}): " language_choice; then
+      echo "言語選択を読み取れません / Could not read language selection." >&2
+      return 1
+    fi
+    case "${language_choice:-$language_default_number}" in
+      1|ja|Japanese|日本語) WIZARD_LANGUAGE=ja; break ;;
+      2|en|English) WIZARD_LANGUAGE=en; break ;;
+      *) echo "1 (日本語) または 2 (English) を入力してください / Enter 1 (Japanese) or 2 (English)." >&2 ;;
+    esac
+  done
+
+  echo "$(message header)"
 
   while true; do
-    ask_value "起動方式 (local/remote)" "$LAUNCHER_MODE" || return 1
+    ask_value "$(message mode_prompt)" "$LAUNCHER_MODE" || return 1
     case "$REPLY" in
       local|remote) LAUNCHER_MODE=$REPLY; break ;;
-      *) echo "local または remote を入力してください" >&2 ;;
+      *) echo "$(message mode_invalid)" >&2 ;;
     esac
   done
 
@@ -134,23 +212,23 @@ configure_interactively() {
     fi
   fi
   while true; do
-    ask_value "ランチャーの接続URL" "$url_default" || return 1
+    ask_value "$(message url_prompt)" "$url_default" || return 1
     if [[ "$REPLY" =~ ^https?://[^[:space:]]+$ ]]; then
       LAUNCHER_URL=$REPLY
       break
     fi
-    echo "http:// または https:// から始まるURLを入力してください" >&2
+    echo "$(message url_invalid)" >&2
   done
 
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
     image_default=$LAUNCHER_IMAGE
     while true; do
-      ask_value "ランチャーのDockerイメージ" "$image_default" || return 1
+      ask_value "$(message image_prompt)" "$image_default" || return 1
       if [[ -n "$REPLY" && ! "$REPLY" =~ [[:space:]] ]]; then
         LAUNCHER_IMAGE=$REPLY
         break
       fi
-      echo "空白を含まないDockerイメージ名を入力してください" >&2
+      echo "$(message image_invalid)" >&2
     done
   fi
 
@@ -160,12 +238,12 @@ configure_interactively() {
     available_profiles+=("${profile_name%.conf}")
   done
   if [[ ${#available_profiles[@]} -eq 0 ]]; then
-    echo "利用可能なリモコンプロファイルがありません" >&2
+    echo "$(message no_profiles)" >&2
     return 1
   fi
-  printf '利用可能なリモコンプロファイル: %s\n' "${available_profiles[*]}"
+  printf '%s: %s\n' "$(message profile_list)" "${available_profiles[*]}"
   while true; do
-    ask_value "リモコンプロファイル" "$REMOTE_PROFILE" || return 1
+    ask_value "$(message profile_prompt)" "$REMOTE_PROFILE" || return 1
     profile_valid=false
     for profile_name in "${available_profiles[@]}"; do
       if [[ "$REPLY" == "$profile_name" ]]; then
@@ -177,26 +255,26 @@ configure_interactively() {
       REMOTE_PROFILE=$REPLY
       break
     fi
-    echo "一覧にあるプロファイル名を入力してください" >&2
+    echo "$(message profile_invalid)" >&2
   done
 
   echo
-  echo "設定内容:"
-  echo "  起動方式: $LAUNCHER_MODE"
-  echo "  接続URL: $LAUNCHER_URL"
+  echo "$(message summary)"
+  echo "  $(message mode_label): $LAUNCHER_MODE"
+  echo "  $(message url_label): $LAUNCHER_URL"
   if [[ "$LAUNCHER_MODE" == "local" ]]; then
-    echo "  Dockerイメージ: $LAUNCHER_IMAGE"
+    echo "  $(message image_label): $LAUNCHER_IMAGE"
   fi
-  echo "  リモコンプロファイル: $REMOTE_PROFILE"
+  echo "  $(message profile_label): $REMOTE_PROFILE"
   while true; do
-    if ! read -r -p "この設定でセットアップを続行しますか? [Y/n]: " confirm; then
-      echo "確認入力を読み取れません" >&2
+    if ! read -r -p "$(message confirm_prompt)" confirm; then
+      echo "$(message confirm_error)" >&2
       return 1
     fi
     case "$confirm" in
       ""|y|Y) break ;;
-      n|N) echo "セットアップをキャンセルしました"; exit 0 ;;
-      *) echo "y または n を入力してください" >&2 ;;
+      n|N) echo "$(message cancel)"; exit 0 ;;
+      *) echo "$(message confirm_invalid)" >&2 ;;
     esac
   done
 }

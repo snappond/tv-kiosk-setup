@@ -5,13 +5,13 @@ Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです
 ## setup.shだけをダウンロードして実行
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.8/setup.sh -o setup.sh
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.9/setup.sh -o setup.sh
 sudo bash setup.sh
 ```
 
-実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.8` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.9` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
 
-端末から実行すると、起動方式・接続URL・ローカル起動時のDockerイメージ・リモコンプロファイルを対話式で設定できます。表示、音声、ネットワークなどのその他の設定は、保存済みの値または既定値を維持します。Enterで表示された既定値を採用できます。
+端末から実行すると、ウィザードの冒頭で表示言語を選べます。初期値はOSのロケールに従います。起動方式・接続URL・ローカル起動時のDockerイメージ・リモコンプロファイルを対話式で設定でき、表示、音声、ネットワークなどのその他の設定は保存済みの値または既定値を維持します。Enterで表示された既定値を採用できます。
 
 ```bash
 sudo bash setup.sh
