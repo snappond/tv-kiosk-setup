@@ -2,9 +2,9 @@
 
 `*.conf` は `ACTION=KEYSYM` 形式です。
 
-`ubuntutest.conf` は、Left/Rightをそのまま通し、Up/Downでフォーカス移動、Menuでランチャー先頭へ移動、BackSpaceでブラウザーを戻り、Alt_Lで現在のタブを閉じる設定です。
+ランチャーではLeft/Rightでアプリを選び、Upでヘッダーの管理画面ボタンへ移動、Downでアプリ選択へ戻ります。管理画面ではUp/Downで操作対象を移動できます。`default.conf`には標準的なUp/Down割り当てを含めています。プロファイルに設定したUp/Downは、Chromeのスクロールと競合しないよう修飾キー付きの方向キーとしてアプリへ送られます。
 
-真ん中ボタンなどで項目を開く場合は、リモコンプロファイルに `ACTION_SELECT=決定キーのkeysym` を追加し、セットアップを再適用してください。例: `ACTION_SELECT=KP_Enter` または `ACTION_SELECT=Return`。`ACTION_SELECT` はブラウザーへ `Enter` を送ります。
+`ubuntutest.conf` は、Up/Downでフォーカス移動、Menuでランチャー先頭へ移動、BackSpaceでブラウザーを戻り、Alt_Lで現在のタブを閉じる設定です。決定キーは `ACTION_SELECT=Return` または `ACTION_SELECT=KP_Enter` のように設定してください。これらのキーはブラウザーへ直接渡すため、短押しで起動、長押しで並べ替えモードにできます。並べ替え中はLeft/Rightで位置を変え、もう一度決定キーを押すと保存します。
 
 リモコン追加の流れ:
 
@@ -31,10 +31,18 @@ DISPLAY=:0 xev -event keyboard
 
 キオスク画面上の小さなウィンドウをエアマウスなどでクリックしてから、調べたいリモコンボタンを押します。SSH端末に出る `keysym` の名前を控えてください（`keycode`や`0x...`の値ではありません）。確認が終わったらSSH端末で `Ctrl+C` を押して終了します。
 
+ポインターが表示されない場合は、マウスイベントがX11へ届いているか別に確認します。
+
+```bash
+DISPLAY=:0 xev -event mouse
+```
+
+キオスク画面に開いたウィンドウ上でエアマウスを動かしてもイベントが出ない場合、ChromeではなくUSBレシーバー／Bluetoothの接続または仮想マシンのUSBパススルーを確認してください。
+
 次に、スクリプトで操作ごとにkeysymを入力します。空欄はスキップ、`:q`は残りの操作を終了します。生成先は `remotes/<profile>.conf` です。
 
 ```bash
-cd /opt/tv-kiosk-setup/v0.0.15
+cd /opt/tv-kiosk-setup/v0.0.16
 sudo bash scripts/generate_remote_profile.sh
 ```
 

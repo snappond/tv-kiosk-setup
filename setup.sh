@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.15"
+SETUP_RELEASE_TAG="v0.0.16"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -385,7 +385,7 @@ LAUNCHER_URL=${ARG_LAUNCHER_URL:-${LAUNCHER_URL:-}}
 if [[ -n "$ARG_LAUNCHER_MODE" && "$ARG_LAUNCHER_MODE" != "$SAVED_LAUNCHER_MODE" && -z "$ARG_LAUNCHER_URL" ]]; then
   LAUNCHER_URL=""
 fi
-LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.6}}
+LAUNCHER_IMAGE=${ARG_LAUNCHER_IMAGE:-${LAUNCHER_IMAGE:-ghcr.io/snappond/tv-carousel-launcher:v0.0.7}}
 PRIMARY_OUTPUT=${ARG_PRIMARY_OUTPUT:-${PRIMARY_OUTPUT:-}}
 DISABLE_INTERNAL_DISPLAY=${ARG_DISABLE_INTERNAL_DISPLAY:-${DISABLE_INTERNAL_DISPLAY:-false}}
 INTERNAL_OUTPUT=${ARG_INTERNAL_OUTPUT:-${INTERNAL_OUTPUT:-eDP-1}}
@@ -485,6 +485,9 @@ if [[ -f "$PROFILE_FILE" ]]; then
   : >"${XBIND}"
   while IFS='=' read -r action keysym; do
     [[ -z "$action" || "$action" == \#* ]] && continue
+    if [[ "$action" == ACTION_SELECT && ( "$keysym" == Return || "$keysym" == KP_Enter ) ]]; then
+      continue
+    fi
     cat >>"${XBIND}" <<EOF
 "${TARGET_HOME}/.local/bin/remote_actions.sh $action"
   $keysym
