@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.17"
+SETUP_RELEASE_TAG="v0.0.18"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
