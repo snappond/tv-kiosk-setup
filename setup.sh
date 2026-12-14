@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.1"
+SETUP_RELEASE_TAG="v0.0.2"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -94,8 +94,10 @@ load_existing() {
 if [[ "$(uname -m)" != "x86_64" ]]; then echo "このセットアップはx86_64専用です" >&2; exit 1; fi
 if [[ ! -r /etc/os-release ]]; then echo "OS情報を読み込めません" >&2; exit 1; fi
 source /etc/os-release
-if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "24.04" ]]; then
-  echo "警告: Ubuntu 24.04以外の環境です (${PRETTY_NAME:-unknown})" >&2
+ubuntu_major="${VERSION_ID:-}"
+ubuntu_major="${ubuntu_major%%.*}"
+if [[ "${ID:-}" != "ubuntu" ]] || [[ ! "$ubuntu_major" =~ ^[0-9]+$ ]] || (( 10#$ubuntu_major < 24 )); then
+  echo "警告: Ubuntu 24未満またはUbuntu以外の環境です (${PRETTY_NAME:-unknown})" >&2
 fi
 
 if [[ $EUID -ne 0 ]]; then echo "セットアップにはsudoで実行してください"; exit 1; fi
