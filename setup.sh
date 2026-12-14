@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORIGINAL_ARGS=("$@")
-SETUP_RELEASE_TAG="v0.0.3"
+SETUP_RELEASE_TAG="v0.0.4"
 REQUIRED_SETUP_FILES=(
   "compose.yml"
   "kiosk_loop.sh"
@@ -252,7 +252,7 @@ install -d -m 0755 "${TARGET_HOME}/.local/bin"
 install -m 0755 "${SCRIPT_DIR}/kiosk_loop.sh" "${TARGET_HOME}/.local/bin/kiosk_loop.sh"
 install -m 0755 "${SCRIPT_DIR}/toggle_osk.sh" "${TARGET_HOME}/.local/bin/toggle_osk.sh"
 install -m 0755 "${SCRIPT_DIR}/scripts/remote_actions.sh" "${TARGET_HOME}/.local/bin/remote_actions.sh"
-chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}"
+chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.local/bin" "${CONFIG_DIR}" "${LOG_DIR}"
 
 PROFILE_FILE="${SCRIPT_DIR}/remotes/${REMOTE_PROFILE}.conf"
 if [[ -f "$PROFILE_FILE" ]]; then

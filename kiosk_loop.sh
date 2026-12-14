@@ -5,7 +5,10 @@ CONFIG_FILE="${HOME}/.config/tv-launcher/config.env"
 LOG_DIR="${HOME}/.local/share/tv-launcher"
 LOG_FILE="${LOG_DIR}/kiosk.log"
 mkdir -p "$LOG_DIR"
-exec >>"$LOG_FILE" 2>&1
+if ! exec >>"$LOG_FILE" 2>&1; then
+  echo "Unable to write kiosk log: $LOG_FILE" >&2
+  exit 1
+fi
 
 source "$CONFIG_FILE"
 export CHROME_USER_DATA_DIR="${CHROME_USER_DATA_DIR:-$HOME/.config/google-chrome-tv}"

@@ -5,11 +5,11 @@ Ubuntu Server 24.04 LTS以降のx86_64向けキオスクセットアップです
 ## setup.shだけをダウンロードして実行
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.3/setup.sh -o setup.sh
+curl -fsSL https://raw.githubusercontent.com/snappond/tv-kiosk-setup/v0.0.4/setup.sh -o setup.sh
 sudo bash setup.sh
 ```
 
-実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.3` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
+実行時に必要なファイル構成が見つからない場合、GitHubから同じリリースのセットアップ一式を `/opt/tv-kiosk-setup/v0.0.4` にダウンロードして再実行します。`curl`、`wget`、または`python3`のいずれかが必要です。
 
 既定値で実行（設定入力のプロンプトは表示しません）:
 
